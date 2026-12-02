@@ -1,0 +1,212 @@
+/* Foyer — weather: the hero chip (.weather-mini, frame in base.css) and the weather sheet (.weather).
+   Tokens only (base.css); every rule is scoped to one of the two containers.
+   The sheet is designed to fit 1280×800 without scrolling; container queries (wx) stack it when narrow. */
+
+/* ───────── shared ───────── */
+.weather-mini .wx-ic, .weather .wx-ic {
+  width: 20px; height: 20px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.weather-mini .wx-dot, .weather .wx-dot { display: inline-block; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--subtle); }
+.weather-mini .wx-dot[data-s="ok"], .weather .wx-dot[data-s="ok"] { background: var(--live); }
+.weather-mini .wx-dot[data-s="warn"], .weather .wx-dot[data-s="warn"] { background: var(--warn); }
+.weather-mini .wx-dot[data-s="bad"], .weather .wx-dot[data-s="bad"] { background: var(--bad); }
+.weather-mini.is-busy > *, .weather.is-busy > * { opacity: .5; transition: opacity .3s var(--ease); }
+
+@keyframes wx-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes wx-fade { from { opacity: 0; } }
+@keyframes wx-reveal { from { clip-path: inset(0 100% 0 0); } }
+@keyframes wx-grow { from { transform: scaleX(0); } }
+
+/* ───────── hero chip ───────── */
+.weather-mini { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 5px; cursor: pointer; user-select: none; }
+.weather-mini:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--radius-sm); }
+.weather-mini .wm-top { display: flex; align-items: center; gap: 10px; }
+.weather-mini .wm-ic { width: 1.3rem; height: 1.3rem; stroke-width: 1.3; color: var(--muted); transition: color .3s; }
+.weather-mini:hover .wm-ic { color: var(--ink); }
+.weather-mini .wm-temp {
+  font-size: 1.7rem; font-weight: 500; letter-spacing: -0.04em; line-height: 1;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.weather-mini .wm-sub {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); white-space: nowrap;
+}
+.weather-mini .wm-cond { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
+.weather-mini .wm-aqi { display: inline-flex; align-items: center; gap: 6px; }
+.weather-mini .wm-sep { color: var(--subtle); }
+.weather-mini .wm-sk-a { display: block; width: 104px; height: 34px; border-radius: 10px; }
+.weather-mini .wm-sk-b { display: block; width: 124px; height: 10px; }
+.weather-mini.wx-anim .wm-top { animation: wx-rise .7s var(--ease) both; }
+.weather-mini.wx-anim .wm-sub { animation: wx-fade .7s var(--ease) both; animation-delay: 120ms; }
+
+/* ───────── sheet ───────── */
+.weather { container: wx / inline-size; display: flex; flex-direction: column; gap: 16px; }
+.weather:focus { outline: none; }
+
+/* head: city · condition — updated, units (right 40px stay free for the sheet's close button) */
+.weather .wx-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding-right: 40px; }
+.weather .wx-place { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
+.weather .wx-city { margin: 0; min-width: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+.weather .wx-hcond { min-width: 0; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.weather .wx-sep { color: var(--subtle); }
+.weather .wx-approx {
+  align-self: center; padding: 2px 7px; border: 1px solid var(--line); border-radius: 999px; cursor: help;
+  font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--subtle);
+}
+.weather .wx-head-r { display: flex; align-items: center; gap: 12px; flex: none; }
+.weather .wx-upd { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--subtle); white-space: nowrap; }
+.weather .wx-units { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--fill); }
+.weather .wx-u { padding: 3px 9px; border-radius: 999px; font-size: 11px; color: var(--muted); transition: color .2s, background-color .3s var(--ease); }
+.weather .wx-u:hover { color: var(--ink); }
+.weather .wx-u[aria-pressed="true"] { background: var(--ink); color: var(--base); }
+
+/* grid */
+.weather .wx-grid {
+  display: grid; gap: 18px 36px;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  grid-template-areas: "now days" "hours hours" "tiles tiles";
+}
+
+/* now */
+.weather .wx-now { grid-area: now; display: flex; flex-direction: column; justify-content: center; gap: 12px; min-width: 0; }
+.weather .wx-now-main { display: flex; align-items: center; gap: 16px; }
+.weather .wx-now-ic { width: 46px; height: 46px; stroke-width: 1.15; }
+.weather .wx-now-t { font-size: 72px; font-weight: 500; letter-spacing: -0.055em; line-height: .9; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.weather .wx-now-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--muted); }
+.weather .wx-now-meta span:first-child { color: var(--ink); }
+.weather .wx-say { margin: 0; max-width: 42ch; font-size: 13px; line-height: 1.5; color: var(--muted); }
+
+/* days */
+.weather .wx-days { grid-area: days; min-width: 0; align-self: center; }
+.weather .wx-dlist { list-style: none; margin: 0; padding: 0; }
+.weather .wx-day {
+  display: grid; align-items: center; gap: 12px; height: 26px;
+  grid-template-columns: 46px 18px 30px 34px minmax(0, 1fr) 34px;
+  font-size: 13px;
+}
+.weather .wx-dn { color: var(--muted); white-space: nowrap; }
+.weather .wx-day.is-today .wx-dn { color: var(--ink); font-weight: 500; }
+.weather .wx-dic { width: 18px; height: 18px; color: var(--muted); }
+.weather .wx-dr { font-size: 10.5px; color: var(--subtle); }
+.weather .wx-dr.hi { color: var(--ink); }
+.weather .wx-dlo { font-size: 12px; text-align: right; color: var(--subtle); }
+.weather .wx-dhi { font-size: 12px; color: var(--ink); }
+.weather .wx-range { position: relative; height: 4px; border-radius: 999px; background: var(--fill-strong); }
+.weather .wx-range b { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: inherit; background: var(--muted); transform-origin: left; }
+.weather .wx-day.is-today .wx-range b { background: var(--ink); }
+.weather .wx-range i {
+  position: absolute; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px;
+  border-radius: 50%; background: var(--card); border: 2px solid var(--ink);
+}
+
+/* hours */
+.weather .wx-hours { grid-area: hours; min-width: 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.weather .wx-hwrap { position: relative; }
+.weather .wx-curve { position: absolute; left: 0; top: 0; width: 100%; height: 58px; overflow: visible; pointer-events: none; }
+.weather .wx-curve stop { stop-color: var(--ink); }
+.weather .wx-line { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: .5; }
+.weather .wx-hrow { position: relative; display: grid; list-style: none; margin: 0; padding: 0; }
+.weather .wx-h { position: relative; min-width: 0; }
+.weather .wx-hv { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 60px; }
+.weather .wx-ht { position: absolute; left: 0; right: 0; text-align: center; font-size: 12px; color: var(--ink); }
+.weather .wx-hd { position: absolute; left: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--card); }
+.weather .wx-hv .wx-ic { width: 18px; height: 18px; color: var(--muted); }
+.weather .wx-hp { min-height: 13px; font-size: 10px; color: var(--muted); }
+.weather .wx-hp.hi { color: var(--ink); }
+.weather .wx-hh { font-size: 10.5px; color: var(--subtle); white-space: nowrap; }
+.weather .wx-h.is-now .wx-ht { font-weight: 600; }
+.weather .wx-h.is-now .wx-hh, .weather .wx-h.is-now .wx-ic { color: var(--ink); }
+
+/* tiles */
+.weather .wx-tiles { grid-area: tiles; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.weather .wx-tile {
+  display: flex; flex-direction: column; gap: 5px; min-width: 0;
+  padding: 11px 13px 12px; border-radius: var(--radius-sm); background: var(--fill);
+}
+.weather .wx-tile[title] { cursor: help; }
+.weather .wx-tl { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weather .wx-tv { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; min-width: 0; }
+.weather .wx-big { font-size: 22px; font-weight: 500; letter-spacing: -0.035em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.weather .wx-unit { font-size: 11px; color: var(--muted); }
+.weather .wx-viz { display: flex; align-items: center; height: 18px; min-width: 0; }
+.weather .wx-ts { display: block; font-size: 10.5px; line-height: 1.35; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weather .wx-ts .wx-dot { margin-right: 6px; vertical-align: 1px; }
+.weather .wx-ts2 { margin-top: -3px; color: var(--subtle); }
+
+/* tile visuals */
+.weather .wx-meter { position: relative; width: 100%; height: 4px; border-radius: 999px; background: var(--fill-strong); }
+.weather .wx-meter b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: var(--muted); transform-origin: left; }
+.weather .wx-meter.mark b {
+  top: 50%; bottom: auto; width: 8px; height: 8px; margin: -4px 0 0 -4px;
+  border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--fill);
+}
+.weather .wx-meter.mark b[data-s="ok"], .weather .wx-bands b[data-s="ok"] { background: var(--live); }
+.weather .wx-meter.mark b[data-s="warn"], .weather .wx-bands b[data-s="warn"] { background: var(--warn); }
+.weather .wx-meter.mark b[data-s="bad"], .weather .wx-bands b[data-s="bad"] { background: var(--bad); }
+.weather .wx-bands { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; width: 100%; height: 4px; }
+.weather .wx-bands i { border-radius: 999px; background: var(--fill-strong); }
+.weather .wx-bands i:nth-child(1) { background: color-mix(in oklab, var(--live) 45%, var(--fill-strong)); }
+.weather .wx-bands i:nth-child(2) { background: color-mix(in oklab, var(--warn) 35%, var(--fill-strong)); }
+.weather .wx-bands i:nth-child(3) { background: color-mix(in oklab, var(--warn) 60%, var(--fill-strong)); }
+.weather .wx-bands i:nth-child(4) { background: color-mix(in oklab, var(--bad) 40%, var(--fill-strong)); }
+.weather .wx-bands i:nth-child(5) { background: color-mix(in oklab, var(--bad) 60%, var(--fill-strong)); }
+.weather .wx-bands i:nth-child(6) { background: color-mix(in oklab, var(--bad) 80%, var(--fill-strong)); }
+.weather .wx-bands b {
+  position: absolute; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px;
+  border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--fill);
+}
+.weather .wx-arrow { width: 16px; height: 16px; stroke-width: 1.8; color: var(--ink); transform: rotate(var(--deg, 0deg)); transition: transform .8s var(--ease); }
+.weather .wx-sunv { width: 100%; height: 18px; overflow: visible; }
+.weather .wx-sun-all { fill: none; stroke: var(--line-strong); stroke-width: 1.2; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+.weather .wx-sun-day { fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.weather .wx-sun-hz { stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.weather .wx-sun-dot { fill: var(--subtle); stroke: var(--fill); stroke-width: 1.5; }
+.weather .wx-sun-dot.up { fill: var(--warn); }
+
+/* footer: where the numbers come from */
+.weather .wx-foot {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
+  padding-top: 12px; border-top: 1px solid var(--line);
+  font-size: 10.5px; line-height: 1.4; color: var(--subtle);
+}
+.weather .wx-src { white-space: nowrap; }
+.weather .wx-srcl { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 2px; transition: color .2s, text-decoration-color .2s; }
+.weather .wx-srcl:hover { color: var(--ink); text-decoration-color: currentColor; }
+.weather .wx-note { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); }
+
+/* empty + skeleton */
+.weather .wx-empty { display: flex; flex-direction: column; gap: 4px; padding: 28px 0 12px; font-size: 13px; color: var(--muted); }
+.weather .wx-empty strong { font-size: 14px; font-weight: 500; color: var(--ink); }
+.weather .wx-acts { display: flex; gap: 8px; margin-top: 10px; }
+.weather .wx-sk { display: flex; flex-direction: column; gap: 16px; }
+.weather .wx-sk .shimmer { display: block; }
+.weather .wx-sk-head { width: 34%; height: 18px; }
+.weather .wx-sk-now { grid-area: now; height: 150px; border-radius: var(--radius-sm); }
+.weather .wx-sk-days { grid-area: days; height: 182px; border-radius: var(--radius-sm); }
+.weather .wx-sk-hours { grid-area: hours; height: 112px; border-radius: var(--radius-sm); }
+.weather .wx-sk-tiles { grid-area: tiles; height: 108px; border-radius: var(--radius-sm); }
+
+/* first paint */
+.weather.wx-anim .wx-now { animation: wx-rise .7s var(--ease) both; }
+.weather.wx-anim .wx-day { animation: wx-rise .6s var(--ease) both; animation-delay: calc(60ms + var(--i, 0) * 35ms); }
+.weather.wx-anim .wx-range b { animation: wx-grow .9s var(--ease) both; animation-delay: calc(160ms + var(--i, 0) * 35ms); }
+.weather.wx-anim .wx-curve { animation: wx-reveal 1.1s var(--ease) both; animation-delay: 120ms; }
+.weather.wx-anim .wx-h { animation: wx-fade .6s var(--ease) both; animation-delay: calc(140ms + var(--i, 0) * 30ms); }
+.weather.wx-anim .wx-tile { animation: wx-rise .6s var(--ease) both; animation-delay: calc(220ms + var(--i, 0) * 40ms); }
+
+/* ───────── narrow sheets ───────── */
+@container wx (max-width: 760px) {
+  .weather .wx-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "now" "days" "hours" "tiles"; }
+  .weather .wx-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .weather .wx-hours { overflow-x: auto; scrollbar-width: thin; }
+  .weather .wx-hwrap { min-width: 600px; }
+}
+@container wx (max-width: 520px) {
+  .weather .wx-head { flex-wrap: wrap; }
+  .weather .wx-upd { display: none; }
+  .weather .wx-now-t { font-size: 60px; }
+  .weather .wx-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .weather .wx-day { gap: 8px; grid-template-columns: 40px 18px 28px 30px minmax(0, 1fr) 30px; }
+  .weather .wx-note { margin-left: 0; }
+}

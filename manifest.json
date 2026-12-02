@@ -1,0 +1,62 @@
+{
+  "manifest_version": 3,
+  "name": "Foyer",
+  "short_name": "Foyer",
+  "version": "4.0.0",
+  "description": "A calm, private start page: a glanceable brief, weather, news, live site status and local dev servers on one screen.",
+  "minimum_chrome_version": "116",
+  "chrome_url_overrides": { "newtab": "newtab.html" },
+  "permissions": ["bookmarks", "favicon", "geolocation"],
+  "host_permissions": [
+    "https://api.open-meteo.com/*",
+    "https://air-quality-api.open-meteo.com/*",
+    "https://geocoding-api.open-meteo.com/*",
+    "https://api.bigdatacloud.net/*",
+    "https://api.waqi.info/*",
+    "https://dataservice.accuweather.com/*",
+
+    "https://search.brave.com/*",
+    "https://suggestqueries.google.com/*",
+    "https://duckduckgo.com/*",
+    "https://api.bing.com/*",
+
+    "https://hacker-news.firebaseio.com/*",
+    "https://lobste.rs/*",
+    "https://dev.to/*",
+    "https://feeds.bbci.co.uk/*",
+    "https://rss.dw.com/*",
+    "https://www.aljazeera.com/*",
+    "https://feeds.npr.org/*",
+    "https://www.thehindu.com/*",
+    "https://indianexpress.com/*",
+    "https://www.cnbc.com/*",
+    "https://feeds.content.dowjones.io/*",
+    "https://www.livemint.com/*",
+    "https://economictimes.indiatimes.com/*",
+    "https://www.business-standard.com/*",
+    "https://feeds.a.dj.com/*",
+    "https://www.ft.com/*",
+    "https://feeds.arstechnica.com/*",
+    "https://www.theverge.com/*",
+    "https://techcrunch.com/*",
+    "https://feeds.feedburner.com/*",
+    "https://therecord.media/*",
+    "https://krebsonsecurity.com/*",
+    "https://www.schneier.com/*",
+
+    "https://api.github.com/*",
+    "https://www.githubstatus.com/*",
+    "https://www.vercel-status.com/*",
+    "https://www.cloudflarestatus.com/*",
+
+
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "optional_host_permissions": ["https://*/*"],
+  "externally_connectable": { "ids": [] },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types foyer-inert"
+  },
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+}
