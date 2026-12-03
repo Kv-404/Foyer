@@ -966,13 +966,15 @@
   const ghRoot = NT.$("github");
   const G = {
     loop: null, user: "", ui: null,
-    open: null, ev: null, osig: "", esig: "", rsig: "",
+    open: null, ev: null, repos: null, osig: "", esig: "", rsig: "",
     errOpen: "", errEv: "", retryOpen: 0, retryEv: 0, painted: false,
   };
   const GH_USER = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
   const GH_REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
   const SHA = /^[0-9a-f]{7,40}$/i;
-  const GH_TTL = 10 * MIN, GH_COL_ROWS = 7, GH_ACT_ROWS = 5;
+  const GH_TTL = 10 * MIN, GH_REPO_TTL = 3 * MIN, GH_COL_ROWS = 7, GH_ACT_ROWS = 5;
+  const GH_REPOS = 4;                 // most recently pushed repos whose commits we read
+  const GH_RECENT = 14 * 864e5;       // a push older than this isn't "recent"
   const ghUser = () => { const u = NT.get("github.user"); return typeof u === "string" ? u.trim() : ""; };
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
   const posInt = (x) => (Number.isInteger(x) && x > 0 ? x : null);
@@ -1128,6 +1130,56 @@
     }
   }
 
+  /* Pushes, live. GitHub's events feed (above) can lag by days, so pushes come from the repos
+     themselves: /users/:u/repos sorted by pushed_at is current, and each recently pushed repo's
+     commits give the count and the latest message. Commits are fetched again only when that repo's
+     pushed_at moves, so a refresh usually costs one request (anonymous limit: 60 an hour). */
+  const COMMITS_KEY = "c.mon.gh.commits";
+  async function repoCommits(r) {
+    const memo = NT.store.get(COMMITS_KEY) || {};
+    const hit = memo[r.full];
+    if (hit && hit.pushed === r.pushed && hit.v) return hit.v;
+    const since = new Date(Date.now() - 7 * 864e5).toISOString();
+    const list = await NT.fetchJSON(`https://api.github.com/repos/${r.full}/commits?per_page=50&since=${encodeURIComponent(since)}`, { timeout: 9000, maxBytes: 2_000_000 });
+    if (!Array.isArray(list)) throw new Error("unexpected payload");
+    const when = (c) => Date.parse((c && c.commit && ((c.commit.committer && c.commit.committer.date) || (c.commit.author && c.commit.author.date))) || "");
+    const day = Date.now() - 864e5;
+    const top = list[0];
+    const v = {
+      day: list.filter((c) => when(c) > day).length,
+      week: list.length,
+      msg: top && top.commit ? clip(String(top.commit.message || "").split("\n")[0], 90) : "",
+      href: top && typeof top.html_url === "string" && top.html_url.startsWith("https://github.com/") ? top.html_url : "",
+      t: top ? when(top) : 0,
+    };
+    const next = NT.store.get(COMMITS_KEY) || {};
+    next[r.full] = { pushed: r.pushed, v };
+    for (const k of Object.keys(next).slice(0, -24)) delete next[k];   // keep the memo small
+    NT.store.set(COMMITS_KEY, next);
+    return v;
+  }
+  async function loadRepos(user) {
+    const list = await NT.fetchJSON(`https://api.github.com/users/${encodeURIComponent(user)}/repos?sort=pushed&per_page=10&type=owner`, { timeout: 9000, maxBytes: 2_000_000 });
+    if (!Array.isArray(list)) throw new Error("unexpected payload");
+    const recent = list
+      .map((r) => ({ full: clip(r && r.full_name, 120), pushed: Date.parse(r && r.pushed_at), branch: clip(r && r.default_branch, 60) }))
+      .filter((r) => GH_REPO.test(r.full) && Number.isFinite(r.pushed) && Date.now() - r.pushed < GH_RECENT)
+      .slice(0, GH_REPOS);
+    const rows = await Promise.all(recent.map(async (r) => {
+      let c = null;
+      try { c = await repoCommits(r); } catch { /* the push time alone still says something */ }
+      const repo = shortRepo(r.full, user), base = `https://github.com/${r.full}`;
+      const n = c ? (c.day || (Date.now() - r.pushed < 864e5 ? 1 : c.week) || null) : null;
+      const span = c && c.day ? "today" : "this week";
+      return {
+        tag: "Push", main: repo, sub: (c && c.msg) || r.branch, href: (c && c.href) || `${base}/commits`, repoHref: base,
+        t: Math.max(r.pushed, (c && c.t) || 0), push: true, live: true, n,
+        text: n ? `${n} commit${n > 1 ? "s" : ""} to ${repo} ${span}` : `Pushed to ${repo}`,
+      };
+    }));
+    return { user, list: rows };
+  }
+
   /* ── sheet frame ── */
   function ghShell() {
     if (!ghRoot) return null;
@@ -1228,10 +1280,19 @@
     reportGithub();
   }
 
+  function paintRepos(v, user) {
+    if (!G.ui || !v || v.user !== user || !Array.isArray(v.list) || user !== G.user) return;
+    G.repos = v;
+    paintEvents(G.ev || { user, list: [] }, user);
+  }
   function paintEvents(v, user) {
     if (!G.ui || !v || v.user !== user || !Array.isArray(v.list) || user !== G.user) return;
-    G.ev = v;
-    const list = v.list.filter((x) => x && typeof x.text === "string" && Number.isFinite(x.t));
+    if (v !== G.ev && v.list.length) G.ev = v;
+    // live pushes replace the feed's (late) pushes for the same repos; everything else comes from the feed
+    const live = G.repos && G.repos.user === user ? G.repos.list : [];
+    const liveRepos = new Set(live.map((x) => x.main));
+    const feed = v.list.filter((x) => !(x.push && (liveRepos.has(x.main) || live.length)));
+    const list = [...live, ...feed].filter((x) => x && typeof x.text === "string" && Number.isFinite(x.t)).sort((a, b) => b.t - a.t);
     const sig = JSON.stringify(list.map((x) => [x.t, x.text, x.sub]));
     if (sig === G.esig) { tickAgo(G.ui.rbody); return; }
     G.esig = sig;
@@ -1242,11 +1303,12 @@
       a.style.setProperty("--i", i);
       const title = el("span", "title");
       title.append(el("span", "gh-main", x.main));
-      if (x.count > 1) title.append(el("span", "gh-x", "×" + x.count));
+      if (x.live && x.n) title.append(el("span", "gh-x", `${x.n} commit${x.n > 1 ? "s" : ""}`));
+      else if (x.count > 1) title.append(el("span", "gh-x", "×" + x.count));
       const sub = x.push ? x.subs.join(", ") : x.sub;
       if (sub) title.append(el("span", "gh-sub", sub));
       a.append(el("span", "gh-tag", x.tag), title, agoEl(x.t, "when"));
-      const sentence = x.push && x.count > 1
+      const sentence = x.live ? x.text : x.push && x.count > 1
         ? (x.n ? `Pushed ${x.n} commits to ${x.main}` : `Pushed ${x.count} times to ${x.main}`)
         : x.text + (x.count > 1 ? ` (×${x.count})` : "");
       a.title = `${sentence}${x.push && sub ? " · " + sub : ""}\n${stamp(x.t)}`;
@@ -1261,7 +1323,8 @@
   function reportGithub() {
     const user = G.user;
     const o = G.open && G.open.user === user && Array.isArray(G.open.items) ? G.open.items : [];
-    const ev = G.ev && G.ev.user === user && Array.isArray(G.ev.list) ? G.ev.list : [];
+    const live = G.repos && G.repos.user === user && Array.isArray(G.repos.list) ? G.repos.list : [];
+    const ev = [...live, ...(G.ev && G.ev.user === user && Array.isArray(G.ev.list) ? G.ev.list.filter((x) => !x.push || !live.length) : [])].sort((a, b) => b.t - a.t);
     const dayAgo = Date.now() - 864e5;
     const data = {
       openPRs: o.filter((x) => x.pr).length,
@@ -1288,7 +1351,7 @@
   async function runGithub(why) {
     if (!G.ui) return;
     const user = ghUser();
-    if (user !== G.user) { G.user = user; G.open = null; G.ev = null; G.osig = ""; G.esig = ""; }
+    if (user !== G.user) { G.user = user; G.open = null; G.ev = null; G.repos = null; G.osig = ""; G.esig = ""; }
     ghHead(user);
     if (!user) return ghMessage("Add your GitHub username in Settings.");
     if (!GH_USER.test(user)) return ghMessage("That GitHub username isn't valid. Fix it in Settings.");
@@ -1303,6 +1366,9 @@
     else jobs.push(cachedLoad("mon.gh.open", GH_TTL, validOpen, () => loadOpen(user), (v) => paintOpen(v, user), force));
     if (!force && now < G.retryEv) { const c = NT.store.get("c.mon.github"); if (c && validEv(c.v)) paintEvents(c.v, user); }
     else jobs.push(cachedLoad("mon.github", GH_TTL, validEv, () => loadEvents(user), (v) => paintEvents(v, user), force));
+    // opening the sheet counts as wanting it fresh: live pushes refresh then if they're over a minute old
+    const reposTtl = why === "visible" ? MIN : GH_REPO_TTL;
+    jobs.push(cachedLoad("mon.gh.repos", reposTtl, validEv, () => loadRepos(user), (v) => paintRepos(v, user), force).catch(() => null));
     await Promise.all(jobs);
     if (user !== ghUser() || !G.loop.active) return;
     if (!G.open) {
@@ -1310,7 +1376,7 @@
       G.osig = "";
       NT.empty(G.ui.open, ghFailText(G.errOpen, user));
     }
-    if (!G.ev) { G.esig = ""; NT.empty(G.ui.rbody, "Couldn't load recent activity."); }
+    if (!G.ev && !G.repos) { G.esig = ""; NT.empty(G.ui.rbody, "Couldn't load recent activity."); }
     reportGithub();
   }
 
@@ -1318,7 +1384,7 @@
     if (G.loop.active) return G.loop.busy || undefined; // already running
     G.ui = ghShell();
     if (!G.ui) return;
-    G.user = ""; G.open = null; G.ev = null; G.osig = ""; G.esig = ""; G.painted = false;
+    G.user = ""; G.open = null; G.ev = null; G.repos = null; G.osig = ""; G.esig = ""; G.painted = false;
     return G.loop.start();
   }
 
