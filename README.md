@@ -152,7 +152,7 @@ newtab.html
 The same page also runs as a website at [foyer.kv404.dev](https://foyer.kv404.dev), on a Cloudflare Worker. A website has no host permissions, so news, market and suggestion requests go through the site's own `/api/fetch`, which only fetches the hosts listed in `manifest.json` (weather and GitHub stay direct). The bookmarks bar, favicons and the new-tab focus are extension-only, and the browser may block the localhost check.
 
 ```sh
-sh web/build.sh && cd web && wrangler deploy
+wrangler deploy        # from the repo root; builds web/dist first
 ```
 
 ## Project layout
@@ -174,6 +174,7 @@ js/bookmarks.js    bookmarks strip
 js/settings.js     settings drawer
 css/               styles, one file per part
 web/               the website copy: Cloudflare Worker, headers, build script
+wrangler.toml      Cloudflare config for the website (run `wrangler deploy` from the root)
 fonts/             Geist and Geist Mono (SIL Open Font License)
 docs/screenshots/  images for this README
 ```

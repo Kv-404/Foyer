@@ -1,4 +1,5 @@
-/* Foyer website (foyer.kv404.dev): serves the page from ./dist and runs one small endpoint.
+/* Foyer website (foyer.kv404.dev): serves the page from web/dist and runs one small endpoint.
+   Config: wrangler.toml at the repo root.
 
    GET /api/fetch?url=https://…  — fetches a news feed / market / suggestion URL for the page, because
    on the web the browser enforces CORS and most feeds send no CORS headers (the extension doesn't

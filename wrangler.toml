@@ -1,0 +1,15 @@
+# Foyer website (foyer.kv404.dev). From the repo root: `wrangler deploy`
+# (Cloudflare Workers Builds runs the same; the build step below makes web/dist first).
+name = "foyer"
+account_id = "8a94f3cbdca559e207f44875697856c2"
+main = "web/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+routes = [{ pattern = "foyer.kv404.dev", custom_domain = true }]
+
+[build]
+command = "sh web/build.sh"
+
+[assets]
+directory = "./web/dist"
+binding = "ASSETS"
