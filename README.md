@@ -155,7 +155,7 @@ The same page also runs as a website at [foyer.kv404.dev](https://foyer.kv404.de
 sh web/build.sh && cd web && wrangler deploy
 ```
 
-Every push to `main` that touches the page deploys it automatically through GitHub Actions (`.github/workflows/deploy.yml`), once the repository has a `CLOUDFLARE_API_TOKEN` secret.
+Every push to `main` deploys it automatically through Cloudflare Workers Builds (root directory `web`, build `sh build.sh`, deploy `npx wrangler deploy`).
 
 ## Project layout
 
