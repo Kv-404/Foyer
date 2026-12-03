@@ -42,8 +42,10 @@ jobs:
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v4
+      # This repository uses SHA-256 commit IDs, which actions/checkout cannot fetch; plain git can.
+      - name: Get the code
         if: steps.token.outputs.ok == 'true'
+        run: git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" .
 
       - name: Build web/dist
         if: steps.token.outputs.ok == 'true'
