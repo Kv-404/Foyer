@@ -214,6 +214,11 @@
 
 /* ═════════ github sheet ═════════ */
 .gh-lead { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.gh-right { display: flex; align-items: center; gap: 10px; flex: none; }
+.gh-refresh { width: 28px; height: 28px; border-radius: 50%; font-size: 15px; color: var(--muted); }
+.gh-refresh.busy { animation: gh-spin .9s linear infinite; pointer-events: none; }
+@keyframes gh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .gh-refresh.busy { animation: none; opacity: .5; } }
 .gh-user { font-family: var(--mono); font-size: 12px; color: var(--muted); transition: color .2s; white-space: nowrap; }
 .gh-user:hover { color: var(--ink); }
 

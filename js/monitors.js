@@ -1188,7 +1188,19 @@
     const who = el("span", "gh-who");
     lead.append(el("h2", "gh-title", "GitHub"), who);
     const sum = el("p", "gh-sum");
-    head.append(lead, sum);
+    // refresh: re-asks GitHub for everything now, whatever the caches say
+    const btn = el("button", "icon-btn gh-refresh", "↻");
+    btn.type = "button";
+    btn.title = "Check GitHub now";
+    btn.setAttribute("aria-label", "Check GitHub now");
+    btn.addEventListener("click", async () => {
+      if (!G.loop.active || btn.classList.contains("busy")) return;
+      btn.classList.add("busy");
+      try { await G.loop.run("refresh"); } finally { btn.classList.remove("busy"); }
+    });
+    const right = el("div", "gh-right");
+    right.append(sum, btn);
+    head.append(lead, right);
     const open = el("div", "gh-open");
     const recent = el("section", "gh-recent");
     const rhead = el("div", "mon-bhead");
@@ -1196,7 +1208,7 @@
     const rbody = el("div", "gh-act-body");
     recent.append(rhead, rbody);
     ghRoot.replaceChildren(head, open, recent);
-    return { who, sum, open, recent, rbody, headUser: null };
+    return { who, sum, btn, open, recent, rbody, headUser: null };
   }
   function ghHead(user) {
     const ui = G.ui;
@@ -1363,7 +1375,8 @@
     const validOpen = (v) => !!v && v.user === user && Array.isArray(v.items);
     const validEv = (v) => !!v && v.user === user && Array.isArray(v.list);
     if (!force && now < G.retryOpen) { const c = NT.store.get("c.mon.gh.open"); if (c && validOpen(c.v)) paintOpen(c.v, user); }
-    else jobs.push(cachedLoad("mon.gh.open", GH_TTL, validOpen, () => loadOpen(user), (v) => paintOpen(v, user), force));
+    // open issues/PRs: every 3 minutes, and again on opening the sheet if over a minute old
+    else jobs.push(cachedLoad("mon.gh.open", why === "visible" ? MIN : GH_REPO_TTL, validOpen, () => loadOpen(user), (v) => paintOpen(v, user), force));
     if (!force && now < G.retryEv) { const c = NT.store.get("c.mon.github"); if (c && validEv(c.v)) paintEvents(c.v, user); }
     else jobs.push(cachedLoad("mon.github", GH_TTL, validEv, () => loadEvents(user), (v) => paintEvents(v, user), force));
     // opening the sheet counts as wanting it fresh: live pushes refresh then if they're over a minute old
@@ -1377,6 +1390,8 @@
       NT.empty(G.ui.open, ghFailText(G.errOpen, user));
     }
     if (!G.ev && !G.repos) { G.esig = ""; NT.empty(G.ui.rbody, "Couldn't load recent activity."); }
+    const c = NT.store.get("c.mon.gh.open");
+    if (c && c.t) G.ui.btn.title = `Check GitHub now (last checked ${NT.fmtTime(new Date(c.t))})`;
     reportGithub();
   }
 
