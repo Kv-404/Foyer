@@ -36,6 +36,7 @@ const NT_DEFAULTS = {
     engine: "brave",      // key of NT_ENGINES
     custom: "",           // https URL containing %s, used when engine = custom
     suggestions: true,    // ask the engine for suggestions while typing
+    focus: true,          // a new tab starts in Foyer's search bar, not the browser's address bar (see focus.js)
   },
 
   weather: {

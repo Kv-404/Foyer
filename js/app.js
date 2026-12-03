@@ -2,6 +2,7 @@
    host-access check, section toggles and module boot. Loaded last. */
 (() => {
   "use strict";
+  if (window.NT_LEAVING) return; // focus.js is re-opening the page; the next copy boots
   const { $, el } = NT;
   const pad = NT.pad;
   let briefTimer = 0, briefSig = "", briefAnimated = false; // declared early: tick() schedules the brief

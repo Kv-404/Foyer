@@ -506,7 +506,7 @@
   }
 
   /* ───────── DOM ───────── */
-  let root, head, titleEl, tablist, ink, meta, srcBox, panel, moreB = null;
+  let root, head, titleEl, tablist, ink, meta, srcBox, panel, mktBox = null, moreB = null;
   let tabs = [], tabKeys = [];
   let cats = [], active = null, selfSet = false;
   let expanded = false, srcOpen = false;
@@ -558,7 +558,8 @@
     panel = el("div", "news-panel still");
     panel.id = "news-panel";
     panel.setAttribute("role", "tabpanel");
-    root.append(head, subRow, srcBox, panel);
+    mktBox = NT.markets ? NT.markets.mount() : null;   // Indian indices, above the Markets news
+    root.append(head, subRow, ...(mktBox ? [mktBox] : []), srcBox, panel);
 
     tablist.addEventListener("keydown", (e) => {
       const i = tabs.indexOf(document.activeElement);
@@ -595,7 +596,17 @@
     titleEl.textContent = cats.length === 1 ? cats[0].label : "News";
     syncTabs(true);
   }
+  /* the market strip shows on the Markets tab, for all regions or India */
+  function syncMarkets() {
+    if (!mktBox) return;
+    const c = active === ALL ? null : curCat();
+    const on = !!c && c.id === "markets" && (sub === ALL || sub === "india");
+    if (on === !mktBox.hidden) return;
+    NT.markets.show(on);
+    if (shown()) requestAnimationFrame(fit);
+  }
   function renderSub() {
+    syncMarkets();
     const regs = active === ALL ? [] : regionsOf(curCat());
     subRow.hidden = regs.length < 2;
     if (subRow.hidden) return;
@@ -1004,6 +1015,7 @@
     },
     refresh() {
       if (!panel) return;
+      if (NT.markets) NT.markets.refresh();
       return loadAll(true);
     },
   });

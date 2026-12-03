@@ -176,18 +176,38 @@
     for (const c of chunks) { buf.set(c, at); at += c.byteLength; }
     return new TextDecoder("utf-8").decode(buf);
   }
+  /* The website copy (web/, served over https) has no host permissions, so the browser enforces CORS
+     and most feeds send no CORS headers. Those requests go through the site's own /api/fetch
+     (web/worker.js), which fetches only the hosts this extension's manifest lists and answers
+     "refused" for anything else; a refused host is then tried directly. Weather, air quality,
+     place names and GitHub answer CORS themselves and always go direct, so coordinates and keys
+     never pass through the proxy. The extension never uses it. */
+  const DIRECT = new Set(["api.open-meteo.com", "air-quality-api.open-meteo.com", "geocoding-api.open-meteo.com",
+    "api.bigdatacloud.net", "api.waqi.info", "dataservice.accuweather.com", "api.github.com"]);
+  const onWeb = () => !NT.isExt && location.protocol === "https:";
+  const proxied = (safe) => {
+    if (!onWeb() || NT.isLocal(safe)) return null;
+    try { if (DIRECT.has(new URL(safe).hostname)) return null; } catch { return null; }
+    return "/api/fetch?url=" + encodeURIComponent(safe);
+  };
   NT.fetchText = async (url, { timeout = 9000, maxBytes = 3_000_000, accept, method = "GET" } = {}) => {
     const safe = NT.safeUrl(url);
     if (!safe) throw new Error("blocked url");
     const signal = AbortSignal.timeout(timeout); // covers headers and the whole body
-    const r = await fetch(safe, {
+    const init = {
       method,
       signal,
       cache: "no-store",
       credentials: "omit",          // never send cookies to third parties
       referrerPolicy: "no-referrer",
       headers: accept ? { Accept: accept } : undefined,
-    });
+    };
+    const via = method === "GET" ? proxied(safe) : null;
+    let r = await fetch(via || safe, init);
+    if (via && r.status === 403 && r.headers.get("x-foyer-proxy") === "refused") {
+      if (r.body) r.body.cancel().catch(() => {});
+      r = await fetch(safe, init);
+    }
     const where = safe.split(/[?#]/)[0]; // errors never carry query strings (coordinates, search words)
     // A remote host must not bounce us onto this machine: we hold host access to localhost,
     // so a redirect there would let a feed read local dev servers.

@@ -65,6 +65,7 @@
 /* ───────── reset ───────── */
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+html[data-leaving] body { visibility: hidden; }   /* focus.js: this copy is about to be replaced */
 body {
   min-height: 100vh;
   display: flex; flex-direction: column;
@@ -338,7 +339,7 @@ a.pin:hover, a.pin:focus-visible { background: var(--fill); transform: translate
 .sheet-layer.open .sheet-scrim { opacity: 1; }
 .sheet {
   position: relative; z-index: 1;
-  width: min(980px, 100%); max-height: 100%;
+  width: min(980px, 100%); max-height: calc(100dvh - 156px);
   display: flex; flex-direction: column;
   background: var(--card); border: 1px solid var(--line); border-radius: 1.5rem;
   box-shadow: var(--shadow-lg);

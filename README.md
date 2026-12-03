@@ -109,6 +109,8 @@ Press `,`. Eight sections: General, Search, Weather, Sections, News, Projects, D
 3. Click **Load unpacked** and choose the repository folder.
 4. Open a new tab. If the browser asks whether to keep the new tab page, choose **Keep**.
 
+A new tab starts with the cursor in Foyer's search bar, not the browser's address bar. To get there the tab reopens itself once, so the address bar shows Foyer's address; turn it off in **Settings → Search** if you prefer the browser's.
+
 If news or status does not load, the browser may be holding back site access. Click **Allow access** in the top bar, or set **Site access** to *On all sites* in the extension's details.
 
 ## Keys
@@ -139,9 +141,18 @@ newtab.html
   ├─ search.js     suggestions from your engine
   ├─ weather.js    Open-Meteo · WAQI · AccuWeather
   ├─ news.js       RSS / Atom / JSON feeds
+  ├─ markets.js    Sensex, Nifty and friends (Yahoo Finance), above Markets news
   ├─ monitors.js   your sites · status pages · localhost · GitHub
   ├─ bookmarks.js  the browser's bookmarks bar (read only)
   └─ app.js        clock · pins · brief · dock and panels
+```
+
+## Website
+
+The same page also runs as a website at [foyer.kv404.dev](https://foyer.kv404.dev), on a Cloudflare Worker. A website has no host permissions, so news, market and suggestion requests go through the site's own `/api/fetch`, which only fetches the hosts listed in `manifest.json` (weather and GitHub stay direct). The bookmarks bar, favicons and the new-tab focus are extension-only, and the browser may block the localhost check.
+
+```sh
+sh web/build.sh && cd web && wrangler deploy
 ```
 
 ## Project layout
@@ -149,6 +160,7 @@ newtab.html
 ```
 manifest.json      extension manifest (MV3), permissions and CSP
 newtab.html        the page
+js/focus.js        hands a new tab's focus to Foyer's search bar instead of the address bar
 js/theme.js        applies light or dark before first paint
 js/defaults.js     default settings, news feeds and search engines
 js/core.js         shared helpers: settings, safe fetch, safe links, events
@@ -156,17 +168,19 @@ js/app.js          clock, pins, brief, dock and panels
 js/search.js       search bar and suggestions
 js/weather.js      weather and air quality
 js/news.js         news feeds
+js/markets.js      Indian index strip on the Markets tab
 js/monitors.js     site status, services, localhost, GitHub
 js/bookmarks.js    bookmarks strip
 js/settings.js     settings drawer
 css/               styles, one file per part
+web/               the website copy: Cloudflare Worker, headers, build script
 fonts/             Geist and Geist Mono (SIL Open Font License)
 docs/screenshots/  images for this README
 ```
 
 ## Privacy and security
 
-No accounts, no analytics, no remote code. Settings live only in the extension's own storage. Requests go only to the services you can see on the page: the weather and air-quality providers, your search engine (suggestions can be turned off), the news feeds you turn on, the status pages and sites you add, and `localhost` for dev servers. Your location is rounded to about 1 km unless you turn on exact location.
+No accounts, no analytics, no remote code. Settings live only in the extension's own storage. Requests go only to the services you can see on the page: the weather and air-quality providers, your search engine (suggestions can be turned off), the news feeds you turn on, Yahoo Finance for index prices while the Markets tab is open, the status pages and sites you add, and `localhost` for dev servers. Your location is rounded to about 1 km unless you turn on exact location.
 
 The page runs under a strict Content Security Policy with Trusted Types. Every link is checked before it is used, fetches send no cookies or referrer and are size-capped, and bookmarks are read only. See [SECURITY.md](SECURITY.md) for the full model and how to report an issue.
 

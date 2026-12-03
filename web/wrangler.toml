@@ -1,0 +1,10 @@
+# Foyer website: `sh web/build.sh && cd web && wrangler deploy`
+name = "foyer"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+routes = [{ pattern = "foyer.kv404.dev", custom_domain = true }]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"

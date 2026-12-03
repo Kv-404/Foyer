@@ -29,7 +29,8 @@
   const STR_KEYS = ["time", "sunrise", "sunset"];
   const MIN = 60e3, HOUR = 3600e3;
   const TTL = { wx: 15 * MIN, air: 20 * MIN, loc: 6 * HOUR, awCur: 45 * MIN, awHr: 3 * HOUR, awDay: 6 * HOUR, awQuota: HOUR, prune: 12 * HOUR };
-  const HOURS = 12;                                  // hourly strip length
+  const HOURS = 12;                                  // hourly strip length (compact view)
+  const SPAN = 24;                                   // hourly chart length (detailed view)
   const KEY_RE = /^[A-Za-z0-9_-]{8,64}$/;            // same rule as settings.js
   const V = 2;                                       // cache shape version
 
@@ -131,6 +132,8 @@
     sleet: [P(CLOUD_HI), P("M8.5 17l-1.2 3.2M16.5 17l-1.2 3.2" + flake(12, 19.4))],
     storm: [P(CLOUD_HI), P("M12.8 15l-2.3 3.6h3l-2.3 3.6")],
     arrow: [P("M12 19.5V4.5M6.5 10 12 4.5 17.5 10")],
+    sunrise: [P("M3 19h18M7 19a5 5 0 0 1 10 0"), P("M12 4v6M9.5 6.5 12 4l2.5 2.5")],
+    sunset: [P("M3 19h18M7 19a5 5 0 0 1 10 0"), P("M12 4v6M9.5 7.5 12 10l2.5-2.5")],
     chev: [P("M6 9l6 6 6-6")],
   };
   const icon = (kind, cls) => NT.svg("0 0 24 24", ICONS[kind] || ICONS.cloud, "wx-ic" + (cls ? " " + cls : ""));
@@ -535,13 +538,13 @@
     const base = wmo(c.weather_code);
     const cond = { label: str(c.label, 40) || base.label, kind: base.kind };
 
-    // hourly: now + 11
-    const cells = [];
-    for (let i = i0; i < Math.min(ht.length, i0 + HOURS); i++) {
+    // hourly: now + 23 for the chart; the compact strip shows the first HOURS
+    const span = [];
+    for (let i = i0; i < Math.min(ht.length, i0 + SPAN); i++) {
       const t = wall(ht[i]);
       if (!t) continue;
       const first = i === i0;
-      cells.push({
+      span.push({
         i, t, now: first,
         temp: first && temp != null ? temp : hv("temperature_2m", i),
         code: first && c.weather_code != null ? c.weather_code : hv("weather_code", i),
@@ -549,7 +552,8 @@
         p: hv("precipitation_probability", i),
       });
     }
-    for (let i = 1; i < cells.length; i++) if (cells[i].temp == null) cells[i].temp = cells[i - 1].temp;
+    for (let i = 1; i < span.length; i++) if (span[i].temp == null) span[i].temp = span[i - 1].temp;
+    const cells = span.slice(0, HOURS);
 
     // rain: first hour in the strip with ≥ 50 %
     let rain = null, maxP = null, maxPi = -1;
@@ -593,7 +597,7 @@
       u: { t: imp ? "°F" : "°C", wind: imp ? "mph" : "km/h", dist: imp ? "mi" : "km" },
       cond, isDay, temp, feels: num(c.apparent_temperature),
       hi: dv("temperature_2m_max", di), lo: dv("temperature_2m_min", di),
-      cells, rain, say, outlook, uv, uvAhead, uvTomorrow,
+      cells, span, rain, say, outlook, uv, uvAhead, uvTomorrow,
       air, aq: air ? aqiLevel(air.aqi) : null,
       rise0, set0, polar, dayLen, nextRise: nextOf("sunrise"), nextSet: nextOf("sunset"),
       toC: (t) => (imp ? (t - 32) / 1.8 : t),
@@ -661,22 +665,15 @@
     head.append(l, r);
     return head;
   }
-  /* Now: the figure, then the day in two plain sentences. */
-  function nowBlock(m, full) {
+  /* Now (compact view): the figure, one plain sentence, the day's range. */
+  function nowBlock(m) {
     const box = el("section", "wx-now");
     box.setAttribute("aria-label", "Now");
     const t = el("p", "wx-now-t", deg(m.temp));
     t.setAttribute("aria-label", `${deg(m.temp)} now`);
     const words = el("div", "wx-now-words");
     words.append(el("p", "wx-lede", `${m.cond.label}. ${m.say}`));
-    const more = [];
-    if (m.outlook) more.push(m.outlook);
-    if (m.feels != null && rnd(m.feels) !== rnd(m.temp)) more.push(`Feels like ${deg(m.feels)}.`);
-    if (m.hi != null && m.lo != null) more.push(`Today ${deg(m.lo)} to ${deg(m.hi)}.`);
-    if (!full) {
-      // compact: just the range, the rest lives behind "More"
-      if (m.hi != null && m.lo != null) words.append(el("p", "wx-say", `High ${deg(m.hi)}, low ${deg(m.lo)}.`));
-    } else if (more.length) words.append(el("p", "wx-say", more.join(" ")));
+    if (m.hi != null && m.lo != null) words.append(el("p", "wx-say", `High ${deg(m.hi)}, low ${deg(m.lo)}.`));
     box.append(t, words);
     return box;
   }
@@ -707,139 +704,357 @@
     return sec;
   }
 
-  /* daily: a plain table, columns aligned */
-  function daysBlock(m) {
-    const sec = el("section", "wx-days");
+  /* ───────── detailed view ─────────
+     Set like a good weather page: the figure and a sentence, one 24-hour chart, the week as a table,
+     the details as a quiet grid. No boxes: hairlines and space do the grouping.
+     Colour only where it means something: temperature, rain, air quality, UV, the sun. */
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const S = (tag, attrs = {}, kids = []) => {
+    const n = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs)) if (v != null) n.setAttribute(k, v);
+    n.append(...kids);
+    return n;
+  };
+  const f1 = (x) => Math.round(x * 10) / 10;
+  const pct = (x) => f1(x) + "%";
+  let svgId = 0;
+
+  const TEMP_STOPS = [[-10, [96, 140, 235]], [4, [84, 178, 220]], [14, [90, 196, 160]], [22, [230, 190, 80]], [29, [240, 140, 64]], [37, [226, 76, 62]]];
+  function tempColor(m, t) {
+    const c = m.toC(t);
+    const i = TEMP_STOPS.findIndex(([z]) => c <= z);
+    if (i <= 0) return `rgb(${TEMP_STOPS[i < 0 ? TEMP_STOPS.length - 1 : 0][1].join(" ")})`;
+    const [z0, a] = TEMP_STOPS[i - 1], [z1, b] = TEMP_STOPS[i];
+    const k = (c - z0) / (z1 - z0);
+    return `rgb(${a.map((x, j) => Math.round(x + (b[j] - x) * k)).join(" ")})`;
+  }
+  const AQI_COLORS = ["#3fb96b", "#e3b93f", "#ee8a3a", "#e0473b", "#9a5ae0", "#8a2b44"];
+  const UV_COLORS = { Low: "#3fb96b", Moderate: "#e3b93f", High: "#ee8a3a", "Very high": "#e0473b", Extreme: "#9a5ae0" };
+  const sunTime = (d) => (h12() ? `${fmtShort(d)} ${d.getHours() < 12 ? "AM" : "PM"}` : fmtShort(d));
+
+  /* the figure, the sky in words, and three facts on the right */
+  function heroBlock(m) {
+    const box = el("section", "wx-hero");
+    box.setAttribute("aria-label", "Now");
+    const t = el("p", "wx-hero-t", deg(m.temp));
+    t.setAttribute("aria-label", `${deg(m.temp)} now`);
+    const words = el("div", "wx-hero-w");
+    const cond = el("p", "wx-hero-c");
+    cond.append(icon(skyIcon(m.cond.kind, m.isDay)), el("span", null, m.cond.label));
+    words.append(cond, el("p", "wx-hero-s", [m.say, m.outlook].filter(Boolean).join(" ")));
+    box.append(t, words);
+    const facts = el("dl", "wx-hero-f");
+    const fact = (k, v) => { const d = el("div"); d.append(el("dt", null, k), el("dd", null, v)); facts.append(d); };
+    if (m.feels != null) fact("Feels like", deg(m.feels));
+    if (m.hi != null) fact("High", deg(m.hi));
+    if (m.lo != null) fact("Low", deg(m.lo));
+    if (facts.children.length) box.append(facts);
+    return box;
+  }
+
+  /* 24 hours as one line: sky, temperature curve over day/night bands, chance of rain, the clock */
+  const EVERY = 3;   // label every third hour
+  function smooth(p) {   // monotone-ish cubic through points (Catmull-Rom, clamped)
+    if (p.length < 3) return p.map(([x, y], i) => `${i ? "L" : "M"}${f1(x)} ${f1(y)}`).join("");
+    let d = `M${f1(p[0][0])} ${f1(p[0][1])}`;
+    for (let i = 0; i < p.length - 1; i++) {
+      const a = p[i - 1] || p[i], b = p[i], c = p[i + 1], e = p[i + 2] || c;
+      const lo = Math.min(b[1], c[1]), hi = Math.max(b[1], c[1]);
+      const c1 = [b[0] + (c[0] - a[0]) / 6, clamp(b[1] + (c[1] - a[1]) / 6, lo, hi)];
+      const c2 = [c[0] - (e[0] - b[0]) / 6, clamp(c[1] - (e[1] - b[1]) / 6, lo, hi)];
+      d += `C${f1(c1[0])} ${f1(c1[1])} ${f1(c2[0])} ${f1(c2[1])} ${f1(c[0])} ${f1(c[1])}`;
+    }
+    return d;
+  }
+  function chartBlock(m) {
+    const pts = m.span.filter((c) => c.temp != null);
+    const sec = el("section", "wx-chart");
+    sec.append(heading(`Next ${pts.length || 24} hours`));
+    if (pts.length < 2) return sec;
+    const n = pts.length, t0 = pts[0].t;
+    const temps = pts.map((c) => c.temp);
+    const lo = Math.min(...temps), hi = Math.max(...temps);
+    const X = (i) => ((i + 0.5) / n) * 100;                                  // column centre, % across
+    const Y = (v) => (hi === lo ? 50 : 100 - ((v - lo) / (hi - lo)) * 100);  // % down the plot
+    const at = (d) => (((d - t0) / HOUR + 0.5) / n) * 100;                   // a wall-clock time → % across
+    const labelled = (i) => i % EVERY === 0;
+
+    // sunrise / sunset inside the window, and the dark stretches between them
+    const start = new Date(+t0 - HOUR / 2), end = new Date(+t0 + (n - 0.5) * HOUR);
+    const suns = [];
+    if (!m.polar) {
+      for (let k = Math.max(0, m.di - 1); k < Math.min(m.dt.length, m.di + 3); k++) {
+        for (const key of ["sunrise", "sunset"]) { const w = wall((m.d[key] || [])[k]); if (w) suns.push({ t: w, up: key === "sunrise" }); }
+      }
+      suns.sort((a, b) => a.t - b.t);
+    }
+    const bands = [];
+    if (suns.length) {
+      const before = suns.filter((s) => s.t <= start).pop(), after = suns.find((s) => s.t > start);
+      let dark = before ? !before.up : after ? after.up : false, from = start;
+      for (const s of suns) {
+        if (s.t <= start || s.t >= end) continue;
+        if (dark && s.up) bands.push([from, s.t]);
+        if (!dark && !s.up) from = s.t;
+        dark = !s.up;
+      }
+      if (dark) bands.push([from, end]);
+    } else if (m.polar === "night") bands.push([start, end]);
+    const marks = suns.filter((s) => s.t > start && s.t < end);
+
+    // sky row
+    const sky = hide(el("div", "wx-c-sky"));
+    pts.forEach((c, i) => {
+      if (!labelled(i)) return;
+      const ic = icon(skyIcon(wmo(c.code).kind, c.day));
+      ic.style.left = pct(X(i));
+      sky.append(ic);
+    });
+
+    // plot: night bands, area + line (SVG stretched to the box), dots and figures (HTML, so text stays crisp)
+    const plot = hide(el("div", "wx-c-plot"));
+    for (const [a, b] of bands) {
+      const band = el("i", "wx-c-night");
+      band.style.left = pct(Math.max(0, at(a)));
+      band.style.width = pct(Math.min(100, at(b)) - Math.max(0, at(a)));
+      plot.append(band);
+    }
+    for (const s of marks) {
+      const r = el("i", "wx-c-sunline");
+      r.style.left = pct(at(s.t));
+      plot.append(r);
+    }
+    const id = "wx-c" + ++svgId;
+    const xy = pts.map((c, i) => [X(i), Y(c.temp)]);
+    const line = smooth(xy);
+    const area = `${line}L${f1(X(n - 1))} 100L${f1(X(0))} 100Z`;
+    const stops = pts.map((c, i) => S("stop", { offset: pct(X(i)), "stop-color": tempColor(m, c.temp) }));
+    const svg = S("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", class: "wx-c-svg" }, [
+      S("defs", {}, [
+        S("linearGradient", { id: id + "h", gradientUnits: "userSpaceOnUse", x1: 0, y1: 0, x2: 100, y2: 0 }, stops),
+        S("linearGradient", { id: id + "v", x1: 0, y1: 0, x2: 0, y2: 1 }, [
+          S("stop", { offset: "0", "stop-color": "#fff", "stop-opacity": ".32" }), S("stop", { offset: "1", "stop-color": "#fff", "stop-opacity": "0" })]),
+        S("mask", { id: id + "m", maskUnits: "userSpaceOnUse", x: 0, y: -10, width: 100, height: 120 }, [
+          S("rect", { x: 0, y: -10, width: 100, height: 120, fill: `url(#${id}v)` })]),
+      ]),
+      S("path", { d: area, fill: `url(#${id}h)`, mask: `url(#${id}m)`, class: "wx-c-area" }),
+      S("path", { d: line, stroke: `url(#${id}h)`, class: "wx-c-line" }),
+    ]);
+    const inner = el("div", "wx-c-in");
+    inner.append(svg);
+    pts.forEach((c, i) => {
+      if (!labelled(i)) return;
+      const p = el("span", "wx-c-pt" + (c.now ? " is-now" : ""));
+      p.style.left = pct(X(i));
+      p.style.top = pct(Y(c.temp));
+      p.append(el("b", null, deg(c.temp)));
+      inner.append(p);
+    });
+    plot.append(inner);
+
+    // chance of rain: a bar per hour, the figure on labelled hours that matter
+    const wet = pts.some((c) => (rnd(c.p) || 0) >= 10);
+    const rain = hide(el("div", "wx-c-rain" + (wet ? "" : " is-dry")));
+    if (wet) {
+      pts.forEach((c, i) => {
+        const p = rnd(c.p) || 0;
+        if (p < 5) return;
+        const bar = el("i");
+        bar.style.left = pct(X(i));
+        bar.style.height = pct(Math.max(8, p));
+        bar.style.opacity = f1(0.35 + 0.65 * (p / 100));
+        rain.append(bar);
+        if (labelled(i) && p >= 20) {
+          const t = el("span", null, p + "%");
+          t.style.left = pct(X(i));
+          rain.append(t);
+        }
+      });
+    }
+
+    // clock: every third hour; sunrise/sunset at their minute (nearby hours step aside)
+    const axis = hide(el("div", "wx-c-axis"));
+    const near = (i) => marks.some((s) => Math.abs(at(s.t) - X(i)) < (100 / n) * 1.25);
+    pts.forEach((c, i) => {
+      if (!labelled(i) || (!c.now && near(i))) return;
+      const mid0 = !c.now && c.t.getHours() === 0;
+      const t = el("span", c.now ? "is-now" : mid0 ? "is-day" : null, c.now ? "Now" : mid0 ? weekday(c.t) : fmtHour(c.t).replace(":00", ""));
+      t.style.left = pct(X(i));
+      axis.append(t);
+    });
+    for (const s of marks) {
+      const t = el("span", "wx-c-sun");
+      t.style.left = pct(at(s.t));
+      t.append(icon(s.up ? "sunrise" : "sunset"), document.createTextNode(fmtShort(s.t)));
+      axis.append(t);
+    }
+
+    // one sentence per labelled hour for screen readers
+    const sr = el("ol", "sr-only");
+    pts.forEach((c, i) => {
+      if (!labelled(i)) return;
+      const p = rnd(c.p) || 0;
+      sr.append(el("li", null, `${c.now ? "Now" : NT.fmtTime(c.t)}: ${deg(c.temp)}, ${wmo(c.code).label.toLowerCase()}${p >= 20 ? `, ${p}% chance of precipitation` : ""}.`));
+    });
+    sec.append(sky, plot, rain, axis, sr);
+    return sec;
+  }
+
+  /* the week: a table, one temperature scale for all seven bars */
+  function weekBlock(m) {
     const days = [];
     for (let k = m.di; k < Math.min(m.dt.length, m.di + 7); k++) {
       const date = wall(m.dt[k]);
       if (date) days.push({ k, date, lo: m.dv("temperature_2m_min", k), hi: m.dv("temperature_2m_max", k), code: m.dv("weather_code", k), p: rnd(m.dv("precipitation_probability_max", k)) });
     }
+    const sec = el("section", "wx-week");
     sec.append(heading(`Next ${days.length} days`));
-    const tab = el("table", "wx-dtab");
-    const cell = (tag, cls, text) => el(tag, cls, text);
-    const head = el("tr");
-    const th = (text, cls, sr) => { const h = cell("th", cls); h.scope = "col"; h.append(sr ? el("span", "sr-only", text) : document.createTextNode(text)); return h; };
-    const wet = days.some((x) => x.p != null && x.p >= 20);   // a dry week drops the rain column instead of showing it empty
-    head.append(th("Day", "wx-dn", true), th("Conditions", "wx-dc", true));
-    if (wet) head.append(th("Rain", "wx-dr"));
-    head.append(th("Low", "wx-dlo"), th("High", "wx-dhi"));
-    const thead = el("thead");
-    thead.append(head);
-    const body = el("tbody");
+    const all = days.flatMap((x) => [x.lo, x.hi]).filter((v) => v != null);
+    if (!all.length) return sec;
+    const wlo = Math.min(...all), whi = Math.max(...all);
+    const pos = (v) => (whi === wlo ? 50 : ((v - wlo) / (whi - wlo)) * 100);
+    const list = el("ol", "wx-wlist");
     days.forEach((x, n) => {
       const today = x.k === m.di, w = wmo(x.code);
-      const tr = el("tr", today ? "is-today" : null);
-      tr.style.setProperty("--i", n);
-      const dn = cell("th", "wx-dn", today ? "Today" : weekday(x.date));
-      dn.scope = "row";
-      if (!today) dn.title = weekday(x.date, true);
-      const rain = x.p != null && x.p >= 20;
-      tr.append(dn, cell("td", "wx-dc", w.label));
-      if (wet) tr.append(cell("td", "wx-dr" + (x.p >= 50 ? " hi" : ""), rain ? x.p + "%" : ""));
-      tr.append(cell("td", "wx-dlo", deg(x.lo)), cell("td", "wx-dhi", deg(x.hi)));
-      body.append(tr);
+      const li = el("li", today ? "is-today" : null);
+      li.style.setProperty("--i", n);
+      const ok = x.lo != null && x.hi != null;
+      const bar = el("span", "wx-range");
+      if (ok) {
+        const r = el("i");
+        r.style.left = pct(pos(x.lo));
+        r.style.width = pct(Math.max(3, pos(x.hi) - pos(x.lo)));
+        r.style.background = `linear-gradient(90deg, ${tempColor(m, x.lo)}, ${tempColor(m, x.hi)})`;
+        bar.append(r);
+        if (today && m.temp != null) {
+          const dot = el("b");
+          dot.style.left = pct(clamp(pos(m.temp), pos(x.lo), pos(x.hi)));
+          bar.append(dot);
+        }
+      }
+      const wet = x.p != null && x.p >= 20;
+      const vis = hide(el("div", "wx-wrow"));
+      const day = el("span", "wx-wd", today ? "Today" : weekday(x.date));
+      if (!today) day.title = weekday(x.date, true);
+      vis.append(day, icon(skyIcon(w.kind, true)), el("span", "wx-wp", wet ? x.p + "%" : ""),
+        el("span", "wx-wlo", deg(x.lo)), bar, el("span", "wx-whi", deg(x.hi)));
+      li.title = w.label;
+      li.append(vis, el("span", "sr-only", `${today ? "Today" : weekday(x.date, true)}: ${w.label.toLowerCase()}, ${deg(x.lo)} to ${deg(x.hi)}${wet ? `, ${x.p}% chance of precipitation` : ""}.`));
+      list.append(li);
     });
-    tab.append(thead, body);
-    sec.append(tab);
+    sec.append(list);
     return sec;
   }
 
-  /* details: key–value rows with hairlines */
-  function kv(name, value, note, opts = {}) {
-    const r = el("div", "wx-row");
-    if (opts.tip) r.title = opts.tip;
-    const dd = el("dd");
-    const v = el("span", "wx-v");
-    if (opts.s) v.append(sDot(opts.s));
-    v.append(document.createTextNode(value == null || value === "" ? "—" : value));
-    if (opts.after) v.append(opts.after);
-    dd.append(v);
-    if (note) dd.append(el("span", "wx-n", note));
-    if (opts.tip) dd.append(el("span", "sr-only", " " + opts.tip));
-    r.append(el("dt", null, name), dd);
-    return r;
+  /* details: label, figure, one line of context, and a scale only where a scale helps */
+  function stat(label, value, unit, note, extra) {
+    const s = el("section", "wx-stat");
+    s.setAttribute("aria-label", label);
+    s.append(el("h4", "wx-st", label));
+    const v = el("p", "wx-sv");
+    v.append(el("span", null, value == null || value === "" ? "—" : String(value)));
+    if (unit && value != null && value !== "") v.append(el("span", "wx-su", unit));
+    s.append(v);
+    if (note) { const n = el("p", "wx-sn", note); n.title = note; s.append(n); }
+    if (extra) s.append(extra);
+    return s;
   }
-  function rAir(m) {
-    if (!m.aq) return kv("Air quality", null, "Unavailable", { tip: "No air quality data for this location." });
-    const a = m.air;
-    const idx = a.unit === "index";
-    const pol = [a.pm25 != null ? `PM2.5 ${Math.round(a.pm25)}${idx ? "" : " µg/m³"}` : "", a.pm10 != null ? `PM10 ${Math.round(a.pm10)}${idx ? "" : " µg/m³"}` : ""].filter(Boolean).join(", ");
-    const tip = [`US AQI ${m.aq.v}: ${m.aq.label}.`,
-      pol ? `${idx ? "Sub-indices" : "Concentrations"}: ${pol}.` : "",
-      a.src === "waqi" ? `Station: ${a.full || a.station || "nearest"}${a.dist != null ? ` (${fmtDist(a.dist, m.imp)} away)` : ""}.` : "Modelled by CAMS, about 40 km resolution; local stations can differ.",
-      a.time && wall(a.time) ? `Measured ${fmtShort(wall(a.time))} local time.` : ""].filter(Boolean).join(" ");
-    // the source is named in the footer; the note carries the main pollutant when the level is short enough to leave room
-    const note = m.aq.label.length <= 12 && a.pm25 != null ? `PM2.5 ${Math.round(a.pm25)}${idx ? "" : " µg/m³"}` : "";
-    return kv("Air quality", `${m.aq.v}, ${m.aq.label.toLowerCase()}`, note, { s: m.aq.s, tip });
-  }
-  function rUV(m) {
-    const u = m.uv;
-    let note = "";
-    if (m.uvAhead && uvLevel(m.uvAhead.v).v > u.v) note = `Peak ${uvLevel(m.uvAhead.v).v} at ${fmtShort(m.uvAhead.t)}`;
-    else if (m.uvTomorrow != null) note = `Tomorrow ${uvLevel(m.uvTomorrow).v}`;
-    const tip = u.v >= 3 ? "Use sun protection when outside." : "No sun protection needed right now.";
-    return kv("UV index", `${u.v}, ${u.label.toLowerCase()}`, note, { s: u.s, tip });
-  }
-  function rWind(m) {
-    const sp = num(m.c.wind_speed_10m), gust = num(m.c.wind_gusts_10m), dir = num(m.c.wind_direction_10m);
-    const k = sp == null ? null : m.kmh(sp);
-    let after = null, val = null;
-    if (k != null) {
-      val = k < 1 ? "Calm" : `${rnd(sp)} ${m.u.wind}${dir != null ? " from " + compass(dir) : ""}`;
-      if (k >= 1 && dir != null) {
-        after = hide(icon("arrow", "wx-arrow"));
-        after.style.setProperty("--deg", Math.round((dir + 180) % 360) + "deg");   // points where the wind blows to
-      }
+  /* a 4px track: a colour scale (stops) with a marker, or a plain fill to `frac` */
+  function scale(frac, { stops, fill, color } = {}) {
+    const t = hide(el("span", "wx-scale" + (stops ? " is-scale" : "")));
+    const f = clamp(frac, 0, 1);
+    if (stops) {
+      t.style.background = `linear-gradient(90deg, ${stops.map(([c, a, b]) => `${c} ${pct(a * 100)} ${pct(b * 100)}`).join(", ")})`;
+      const k = el("b");
+      k.style.left = pct(f * 100);
+      if (color) k.style.background = color;
+      t.append(k);
+    } else {
+      const i = el("i");
+      i.style.width = pct(f * 100);
+      if (fill) i.style.background = fill;
+      t.append(i);
     }
-    const tip = k == null ? "" : `${beaufort(k)}${dir != null && k >= 1 ? ` from the ${compass(dir)} (${Math.round(dir)}°)` : ""}.${gust != null ? ` Gusts ${rnd(gust)} ${m.u.wind}.` : ""}`;
-    const note = [k != null && k >= 1 ? beaufort(k) : "", gust != null ? `gusts ${rnd(gust)}` : ""].filter(Boolean).join(", ");
-    return kv("Wind", val, note ? note[0].toUpperCase() + note.slice(1) : "", { after, tip });
+    return t;
   }
-  function rHumidity(m) {
-    const rh = rnd(m.c.relative_humidity_2m), dp = num(m.c.dew_point_2m);
-    let feel = "";
-    if (dp != null) { const c = m.toC(dp); feel = c <= 10 ? "dry" : c <= 15 ? "comfortable" : c <= 18 ? "a little humid" : c <= 21 ? "humid" : c <= 24 ? "muggy" : "oppressive"; }
-    return kv("Humidity", rh == null ? null : rh + "%", dp != null ? `Dew point ${deg(dp)}, ${feel}` : "");
-  }
-  function rSun(m) {
-    if (m.polar || !m.rise0 || !m.set0) {
-      if (!m.polar) return [];
-      return [kv("Daylight", m.polar === "day" ? "24 hours" : "None", m.polar === "day" ? "Midnight sun" : "Polar night")];
-    }
-    const t = (d) => (h12() ? `${fmtShort(d)} ${d.getHours() < 12 ? "AM" : "PM"}` : fmtShort(d));
-    const len = fmtDur((m.set0 - m.rise0) / 60e3);
-    const up = m.now >= m.rise0 && m.now < m.set0;
-    const rise = m.now < m.rise0 || up ? m.rise0 : m.nextRise || m.rise0;
-    const inTo = (d) => { const x = (d - m.now) / 60e3; return x > 0 ? `In ${fmtDur(x)}` : ""; };
-    const tip = `${len} of daylight today.`;
-    const rRise = kv("Sunrise", t(rise), up ? `${len} of daylight` : inTo(rise), { tip });
-    const rSet = kv("Sunset", t(m.set0), up ? inTo(m.set0) : "", { tip });
-    return up ? [rSet, rRise] : [rRise, rSet];
-  }
-  function rVisibility(m) {
-    const vis = num(m.c.visibility);
-    const k = vis == null ? null : vis / 1000;
-    const levels = [[20, "Excellent"], [10, "Clear"], [4, "Moderate"], [1, "Hazy"], [0.2, "Fog"], [0, "Dense fog"]];
-    const lv = k == null ? null : levels.find(([z]) => k >= z);
-    return kv("Visibility", k == null ? null : fmtDist(k, m.imp), lv ? lv[1] : "");
-  }
-  function rPressure(m) {
-    const p = num(m.c.pressure_msl), cc = rnd(m.c.cloud_cover);
-    const pTxt = p == null ? null : m.imp ? `${(p * 0.02953).toFixed(2)} inHg` : `${Math.round(p)} hPa`;
-    return kv("Pressure", pTxt, cc != null ? `Cloud cover ${cc}%` : "");
-  }
+  const AQI_STOPS = AQI_COLORS.map((c, i) => [c, i / 6, (i + 1) / 6]);
+  const UV_STOPS = [["#3fb96b", 0, 3 / 12], ["#e3b93f", 3 / 12, 6 / 12], ["#ee8a3a", 6 / 12, 8 / 12], ["#e0473b", 8 / 12, 11 / 12], ["#9a5ae0", 11 / 12, 1]];
   function detailsBlock(m) {
-    const sec = el("section", "wx-details");
-    sec.append(heading("Details"));
-    const dl = el("dl", "wx-dl");
-    [rAir, rUV, rWind, rHumidity, rSun, rVisibility, rPressure].forEach((fn) => {
-      let r;
-      try { r = fn(m); } catch (e) { console.error("weather detail", fn.name, e); return; }
-      for (const x of [].concat(r)) { x.style.setProperty("--i", dl.children.length); dl.append(x); }
+    const g = el("section", "wx-stats");
+    g.setAttribute("aria-label", "Details");
+    const add = (fn) => { try { const s = fn(); if (s) { s.style.setProperty("--i", g.children.length); g.append(s); } } catch (e) { console.error("weather detail", e); } };
+
+    add(() => {
+      if (!m.aq) return stat("Air quality", null, null, "Unavailable");
+      const pm = m.air.pm25 != null ? ` · PM2.5 ${Math.round(m.air.pm25)}${m.air.src === "waqi" ? "" : " µg/m³"}` : "";
+      const s = stat("Air quality", m.aq.v, "US AQI", m.aq.label + pm, scale(m.aq.frac, { stops: AQI_STOPS, color: AQI_COLORS[m.aq.k] }));
+      s.title = `US AQI ${m.aq.v}: ${m.aq.label}`;
+      return s;
     });
-    sec.append(dl);
-    return sec;
+    add(() => {
+      const u = m.uv;
+      let note = u.label;
+      if (m.uvAhead && uvLevel(m.uvAhead.v).v > u.v) note += ` · peak ${uvLevel(m.uvAhead.v).v} at ${fmtShort(m.uvAhead.t)}`;
+      else if (m.uvTomorrow != null) note += ` · tomorrow ${uvLevel(m.uvTomorrow).v}`;
+      return stat("UV index", u.v, null, note, scale(Math.min(u.v, 12) / 12, { stops: UV_STOPS, color: UV_COLORS[u.label] }));
+    });
+    add(() => {
+      const sp = num(m.c.wind_speed_10m), gust = num(m.c.wind_gusts_10m), dir = num(m.c.wind_direction_10m);
+      const k = sp == null ? null : m.kmh(sp);
+      const calm = k != null && k < 1;
+      const parts = [];
+      if (k != null) parts.push(calm ? "Calm" : beaufort(k));
+      if (!calm && dir != null) parts.push(`from ${compass(dir)}`);
+      if (gust != null && !calm) parts.push(`gusts ${rnd(gust)}`);
+      const s = stat("Wind", sp == null ? null : calm ? 0 : rnd(sp), m.u.wind, parts.join(" · "));
+      if (!calm && dir != null) {
+        const a = icon("arrow", "wx-wind");
+        a.style.setProperty("--deg", Math.round((dir + 180) % 360) + "deg");
+        a.setAttribute("aria-hidden", "true");
+        s.querySelector(".wx-sv").append(a);
+      }
+      return s;
+    });
+    add(() => {
+      const rh = rnd(m.c.relative_humidity_2m), dp = num(m.c.dew_point_2m);
+      return stat("Humidity", rh, "%", dp != null ? `Dew point ${deg(dp)}` : "", rh == null ? null : scale(rh / 100, { fill: "#4aa8de" }));
+    });
+    add(() => {
+      if (m.polar || !m.rise0 || !m.set0) {
+        return stat("Daylight", m.polar === "day" ? 24 : m.polar ? 0 : null, "h", m.polar === "day" ? "Midnight sun" : m.polar ? "Polar night" : "Unavailable");
+      }
+      const up = m.now >= m.rise0 && m.now < m.set0;
+      const len = (m.set0 - m.rise0) / 60e3;
+      if (up) {
+        const done = (m.now - m.rise0) / (m.set0 - m.rise0);
+        return stat("Sunset", sunTime(m.set0), null, `Rose ${sunTime(m.rise0)} · ${fmtDur((m.set0 - m.now) / 60e3)} of light left`,
+          scale(done, { fill: "linear-gradient(90deg, #f5bd45, #f08a3c)" }));
+      }
+      const next = m.now < m.rise0 ? m.rise0 : m.nextRise;
+      const note = next ? `In ${fmtDur((next - m.now) / 60e3)} · ${fmtDur(len)} of light today` : `${fmtDur(len)} of light`;
+      return stat("Sunrise", next ? sunTime(next) : null, null, note);
+    });
+    add(() => {
+      const vis = num(m.c.visibility), k = vis == null ? null : vis / 1000;
+      const levels = [[20, "Excellent"], [10, "Clear"], [4, "Moderate"], [1, "Hazy"], [0.2, "Fog"], [0, "Dense fog"]];
+      const lv = k == null ? null : levels.find(([z]) => k >= z);
+      const v = k == null ? null : m.imp ? k / 1.609344 : k;
+      const p = num(m.c.pressure_msl);
+      const pTxt = p == null ? "" : m.imp ? `${(p * 0.02953).toFixed(2)} inHg` : `${Math.round(p)} hPa`;
+      return stat("Visibility", v == null ? null : v >= 10 ? Math.round(v) : v.toFixed(1), m.u.dist, [lv && lv[1], pTxt && `pressure ${pTxt}`].filter(Boolean).join(" · "));
+    });
+    return g;
+  }
+  function detailBlocks(m) {
+    const out = [];
+    const safe = (fn) => { try { out.push(fn(m)); } catch (e) { console.error("weather", fn.name, e); } };
+    safe(heroBlock);
+    safe(chartBlock);
+    const cols = el("div", "wx-low");
+    try { cols.append(weekBlock(m)); } catch (e) { console.error("weather week", e); }
+    try { cols.append(detailsBlock(m)); } catch (e) { console.error("weather details", e); }
+    out.push(cols);
+    return out;
   }
   function footBlock(m) {
     const f = el("footer", "wx-foot");
@@ -918,12 +1133,13 @@
     const a = document.activeElement;
     const keep = a && box.contains(a) && a.dataset ? a.dataset.wxf : null;
     box.classList.toggle("is-compact", !expanded);
+    box.classList.toggle("is-full", expanded);
     if (!expanded) {
-      box.replaceChildren(headBlock(m), nowBlock(m, false), hoursBlock(m, 6), glanceBlock(m), moreToggle());
+      box.replaceChildren(headBlock(m), nowBlock(m), hoursBlock(m, 6), glanceBlock(m), moreToggle());
     } else {
-      const cols = el("div", "wx-cols");
-      cols.append(daysBlock(m), detailsBlock(m));
-      box.replaceChildren(headBlock(m), nowBlock(m, true), hoursBlock(m), cols, moreToggle(), footBlock(m));
+      const end = el("div", "wx-end");
+      end.append(moreToggle(), footBlock(m));
+      box.replaceChildren(headBlock(m), ...detailBlocks(m), end);
     }
     if (keep) { const b = box.querySelector(`[data-wxf="${keep}"]`); if (b) b.focus({ preventScroll: true }); }
   }

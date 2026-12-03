@@ -11,7 +11,7 @@ Everything it runs ships inside the extension.
 | `bookmarks` | Read-only: shows your bookmarks bar in the top strip. Foyer never creates, changes or deletes bookmarks, and `javascript:` bookmarklets are not shown. |
 | `favicon` | Site icons come from the browser's own favicon cache (`/_favicon/`). Nothing is fetched for them. |
 | `geolocation` | Weather in "Automatic" mode. Coordinates are rounded to 2 decimals (about 1 km) before use. |
-| Fixed `host_permissions` | The weather, search-suggestion, news, GitHub and status hosts used by the defaults, plus `localhost` / `127.0.0.1` for the dev-server check. |
+| Fixed `host_permissions` | The weather, search-suggestion, news, market-data, GitHub and status hosts used by the defaults, plus `localhost` / `127.0.0.1` for the dev-server check. |
 | `optional_host_permissions: https://*/*` | Granted one host at a time, only when you add a feed, project or status page and click Add (or Allow after an import). Never granted up front. |
 
 Foyer does **not** ask for `tabs`, `history`, `bookmarks`, `cookies`, `storage`, `<all_urls>` or any content scripts.
@@ -68,6 +68,7 @@ Every request reveals your IP address and browser to the host it goes to. Beyond
 | BigDataCloud | Rounded coordinates, to name the place. If no browser location is available, nothing but the request itself (it guesses from your IP). |
 | Your search engine | Text you type in the search box, only if suggestions are on. Anything that looks like a URL, an address or an e-mail is never sent. Searches you run go to the engine you picked. |
 | News sites, Hacker News, Lobsters, dev.to | A plain request for the feed. |
+| Yahoo Finance | A plain request for six Indian index prices, only while the Markets news tab is on screen. |
 | GitHub API | Your GitHub username, to read your public events. |
 | Status pages | A request for `/api/v2/status.json`. |
 | Your projects | A request for the page, to time it and read its status code. |

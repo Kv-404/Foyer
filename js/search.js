@@ -594,4 +594,16 @@
   root.dataset.focus = "false";
   root.dataset.open = "false";
   NT.search = { focus: focusSearch };
+
+  // A new tab starts here, not in the browser's address bar (focus.js hands the page the focus).
+  // Only on the copy focus.js opened, and only if nothing else has focus yet.
+  if (NT.isExt && window.NT_REOPENED && NT.get("search.focus") !== false) {
+    const take = () => {
+      const a = document.activeElement;
+      if (!a || a === document.body || a === document.documentElement) input.focus({ preventScroll: true });
+    };
+    take();
+    requestAnimationFrame(take);
+    window.addEventListener("focus", take, { once: true });
+  }
 })();

@@ -512,7 +512,9 @@
     sync();
     syncSuggest();
     if (state.pendingCustom) say(cMsg, `Enter a URL to start using it. Until then, searches still use ${(ENGINES[savedKey()] || {}).name}.`);
-    p.append(engSec, group("Privacy", [suggRow]));
+    const foc = toggle(s.focus !== false, "focus", (v) => save("search.focus", v, false));
+    const focRow = row({ label: "Start in Foyer's search bar", hint: "A new tab puts the cursor here instead of the browser's address bar. To get there the tab reopens itself once, so the address bar shows Foyer's address.", control: foc });
+    p.append(engSec, group("New tab", [focRow]), group("Privacy", [suggRow]));
   }
 
   /* ───────── 3. Weather ───────── */
