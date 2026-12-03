@@ -30,19 +30,11 @@
   const MIN = 60e3, HOUR = 3600e3;
   const TTL = { wx: 15 * MIN, air: 20 * MIN, loc: 6 * HOUR, awCur: 45 * MIN, awHr: 3 * HOUR, awDay: 6 * HOUR, awQuota: HOUR, prune: 12 * HOUR };
   const HOURS = 12;                                  // hourly strip length
-  const CURVE_H = 58, Y_TOP = 22, Y_BOT = 50;        // hourly curve geometry, px
   const KEY_RE = /^[A-Za-z0-9_-]{8,64}$/;            // same rule as settings.js
   const V = 2;                                       // cache shape version
 
   /* ───────── small helpers ───────── */
   const el = NT.el;
-  const SVGNS = "http://www.w3.org/2000/svg";
-  const sv = (tag, attrs, text) => {
-    const n = document.createElementNS(SVGNS, tag);
-    for (const k in attrs || {}) n.setAttribute(k, String(attrs[k]));
-    if (text != null) n.textContent = String(text);
-    return n;
-  };
   const hide = (n) => { n.setAttribute("aria-hidden", "true"); return n; };
   const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
   const rnd = (x) => { const n = num(x); return n == null ? null : Math.round(n) + 0; };
@@ -50,8 +42,6 @@
   const deg = (x) => { const n = rnd(x); return n == null ? "—" : signed(n) + "°"; };
   const rd = (x, dp) => { const f = 10 ** dp; return Math.round(x * f) / f; };
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-  const fx = (n) => String(Math.round(n * 10) / 10);
-  const pct = (f) => (clamp(f, 0, 1) * 100).toFixed(2) + "%";
   const str = (s, max = 80) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "");
   const validCoord = (o) => !!o && num(o.lat) != null && num(o.lon) != null && Math.abs(o.lat) <= 90 && Math.abs(o.lon) <= 180;
   const best = (list, cmp) => list.reduce((a, b) => (b.v != null && (a == null || cmp(b.v, a.v)) ? b : a), null);
@@ -86,7 +76,6 @@
   };
   const dayKey = (d) => `${d.getFullYear()}-${NT.pad(d.getMonth() + 1)}-${NT.pad(d.getDate())}`;
   const hourKey = (d) => `${dayKey(d)}T${NT.pad(d.getHours())}`;
-  const mins = (d) => d.getHours() * 60 + d.getMinutes();
   const h12 = () => !!NT.get("appearance.hour12");
   const fmtHour = (d) => (h12() ? `${d.getHours() % 12 || 12} ${d.getHours() < 12 ? "AM" : "PM"}` : `${NT.pad(d.getHours())}:00`);
   const fmtShort = (d) => (h12() ? `${d.getHours() % 12 || 12}:${NT.pad(d.getMinutes())}` : `${NT.pad(d.getHours())}:${NT.pad(d.getMinutes())}`);
@@ -142,6 +131,7 @@
     sleet: [P(CLOUD_HI), P("M8.5 17l-1.2 3.2M16.5 17l-1.2 3.2" + flake(12, 19.4))],
     storm: [P(CLOUD_HI), P("M12.8 15l-2.3 3.6h3l-2.3 3.6")],
     arrow: [P("M12 19.5V4.5M6.5 10 12 4.5 17.5 10")],
+    chev: [P("M6 9l6 6 6-6")],
   };
   const icon = (kind, cls) => NT.svg("0 0 24 24", ICONS[kind] || ICONS.cloud, "wx-ic" + (cls ? " " + cls : ""));
   const skyIcon = (kind, day) => (kind === "clear" ? (day ? "sun" : "moon") : kind === "part" ? (day ? "partDay" : "partNight") : kind);
@@ -623,11 +613,11 @@
     if (!box) return;
     const top = el("span", "wm-top");
     top.append(icon(skyIcon(m.cond.kind, m.isDay), "wm-ic"), el("span", "wm-temp", deg(m.temp)));
-    const sub = el("span", "wm-sub mono");
+    const sub = el("span", "wm-sub");
     sub.append(el("span", "wm-cond", m.cond.label));
     if (m.aq) {
       const a = el("span", "wm-aqi");
-      a.append(el("span", "wm-sep", "·"), sDot(m.aq.s), document.createTextNode(`AQI ${m.aq.v}`));
+      a.append(sDot(m.aq.s), document.createTextNode(`AQI ${m.aq.v}`));
       sub.append(a);
     }
     box.replaceChildren(hide(top), hide(sub));
@@ -635,16 +625,17 @@
       `feels like ${deg(m.feels)}`, `high ${deg(m.hi)}, low ${deg(m.lo)}`];
     if (m.aq) parts.push(`air quality ${m.aq.v}, ${m.aq.label.toLowerCase()}`);
     box.setAttribute("aria-label", `Weather. ${parts.join(". ")}. Open the forecast.`);
-    box.title = `${m.loc.name ? m.loc.name + " · " : ""}Feels ${deg(m.feels)} · H ${deg(m.hi)} L ${deg(m.lo)}`;
+    box.title = `${m.loc.name ? m.loc.name + " · " : ""}Feels like ${deg(m.feels)} · High ${deg(m.hi)}, low ${deg(m.lo)}`;
   }
 
   /* ───────── sheet ───────── */
+  const heading = (text) => el("h3", "wx-label", text);
   function unitsToggle(units) {
     const g = el("div", "wx-units");
     g.setAttribute("role", "group");
     g.setAttribute("aria-label", "Units");
-    for (const [val, label, name] of [["metric", "°C", "Celsius"], ["imperial", "°F", "Fahrenheit"]]) {
-      const b = el("button", "wx-u mono", label);
+    for (const [val, text, name] of [["metric", "°C", "Celsius"], ["imperial", "°F", "Fahrenheit"]]) {
+      const b = el("button", "wx-u", text);
       b.type = "button";
       b.title = name;
       b.dataset.wxf = "u-" + val;
@@ -658,167 +649,119 @@
     const head = el("header", "wx-head");
     const l = el("div", "wx-place");
     l.append(el("h2", "wx-city", m.loc.name || "Your location"));
+    const region = [m.loc.region && m.loc.region !== m.loc.name ? m.loc.region : "", m.loc.country].filter(Boolean).join(", ");
+    if (region) l.append(el("span", "wx-region", region));
     if (m.loc.src === "ip") {
-      const a = el("span", "mono wx-approx", "Approx.");
+      const a = el("span", "wx-approx", "Approximate");
       a.title = "Approximate location from your network. Allow location access or set a city in Settings.";
       l.append(a);
     }
-    const region = [m.loc.region && m.loc.region !== m.loc.name ? m.loc.region : "", m.loc.country].filter(Boolean).join(", ");
-    if (region) l.title = region;
-    l.append(el("span", "wx-sep", "·"), el("span", "wx-hcond", m.cond.label));
     const r = el("div", "wx-head-r");
-    r.append(el("span", "mono wx-upd", `Updated ${NT.fmtTime(m.s.fc.t || Date.now())}`), unitsToggle(m.v.units));
+    r.append(el("span", "wx-upd", `Updated ${NT.fmtTime(m.s.fc.t || Date.now())}`), unitsToggle(m.v.units));
     head.append(l, r);
     return head;
   }
-  function nowBlock(m) {
+  /* Now: the figure, then the day in two plain sentences. */
+  function nowBlock(m, full) {
     const box = el("section", "wx-now");
     box.setAttribute("aria-label", "Now");
-    const main = el("div", "wx-now-main");
-    main.append(icon(skyIcon(m.cond.kind, m.isDay), "wx-now-ic"), el("span", "wx-now-t", deg(m.temp)));
-    const meta = el("div", "wx-now-meta mono");
-    meta.append(el("span", null, `Feels ${deg(m.feels)}`), el("span", null, `H ${deg(m.hi)}`), el("span", null, `L ${deg(m.lo)}`));
-    const say = el("p", "wx-say", m.say + (m.outlook ? " " + m.outlook : ""));
-    box.append(main, meta, say);
+    const t = el("p", "wx-now-t", deg(m.temp));
+    t.setAttribute("aria-label", `${deg(m.temp)} now`);
+    const words = el("div", "wx-now-words");
+    words.append(el("p", "wx-lede", `${m.cond.label}. ${m.say}`));
+    const more = [];
+    if (m.outlook) more.push(m.outlook);
+    if (m.feels != null && rnd(m.feels) !== rnd(m.temp)) more.push(`Feels like ${deg(m.feels)}.`);
+    if (m.hi != null && m.lo != null) more.push(`Today ${deg(m.lo)} to ${deg(m.hi)}.`);
+    if (!full) {
+      // compact: just the range, the rest lives behind "More"
+      if (m.hi != null && m.lo != null) words.append(el("p", "wx-say", `High ${deg(m.hi)}, low ${deg(m.lo)}.`));
+    } else if (more.length) words.append(el("p", "wx-say", more.join(" ")));
+    box.append(t, words);
     return box;
   }
 
-  /* hourly strip + curve */
-  function smooth(pts) {        // monotone cubic (no overshoot)
-    const n = pts.length;
-    if (n < 2) return `M${fx(pts[0][0])} ${fx(pts[0][1])}`;
-    const s = [], t = [];
-    for (let i = 0; i < n - 1; i++) s[i] = (pts[i + 1][1] - pts[i][1]) / (pts[i + 1][0] - pts[i][0]);
-    t[0] = 0; t[n - 1] = 0;
-    for (let i = 1; i < n - 1; i++) t[i] = s[i - 1] * s[i] <= 0 ? 0 : (s[i - 1] + s[i]) / 2;
-    for (let i = 0; i < n - 1; i++) {
-      if (s[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
-      const a = t[i] / s[i], b = t[i + 1] / s[i], q = a * a + b * b;
-      if (q > 9) { const k = 3 / Math.sqrt(q); t[i] = k * a * s[i]; t[i + 1] = k * b * s[i]; }
-    }
-    let d = `M${fx(pts[0][0])} ${fx(pts[0][1])}`;
-    for (let i = 0; i < n - 1; i++) {
-      const h = (pts[i + 1][0] - pts[i][0]) / 3;
-      d += `C${fx(pts[i][0] + h)} ${fx(pts[i][1] + t[i] * h)} ${fx(pts[i + 1][0] - h)} ${fx(pts[i + 1][1] - t[i + 1] * h)} ${fx(pts[i + 1][0])} ${fx(pts[i + 1][1])}`;
-    }
-    return d;
-  }
-  function curve(pts, n) {
-    const W = n * 100;
-    const s = sv("svg", { class: "wx-curve", viewBox: `0 0 ${W} ${CURVE_H}`, preserveAspectRatio: "none", "aria-hidden": "true" });
-    const defs = sv("defs");
-    const g = sv("linearGradient", { id: "wx-fade", x1: 0, y1: 0, x2: 0, y2: 1 });
-    g.append(sv("stop", { offset: 0, "stop-opacity": 0.12 }), sv("stop", { offset: 1, "stop-opacity": 0 }));
-    defs.append(g);
-    const line = `M0 ${fx(pts[0][1])}L${smooth(pts).slice(1)}L${W} ${fx(pts[pts.length - 1][1])}`;
-    s.append(defs, sv("path", { d: `${line}L${W} ${CURVE_H}L0 ${CURVE_H}Z`, class: "wx-area", fill: "url(#wx-fade)" }), sv("path", { d: line, class: "wx-line" }));
-    return s;
-  }
-  function hoursBlock(m) {
+  /* hourly: one quiet row of time / sky / temperature / chance of rain */
+  function hoursBlock(m, max) {
     const sec = el("section", "wx-hours");
-    sec.setAttribute("aria-label", "Next 12 hours");
-    const cells = m.cells, n = cells.length;
+    const cells = max ? m.cells.slice(0, max) : m.cells, n = cells.length;
+    sec.append(heading(`Next ${n || HOURS} hours`));
     if (!n) return sec;
-    const wrap = el("div", "wx-hwrap");
+    const scroll = el("div", "wx-hscroll");
     const row = el("ol", "wx-hrow");
     row.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
-    const temps = cells.map((c) => c.temp).filter((t) => t != null);
-    const lo = temps.length ? Math.min(...temps) : 0, hi = temps.length ? Math.max(...temps) : 1;
-    const mid = (Y_TOP + Y_BOT) / 2;
-    const yOf = (t) => (t == null || hi === lo ? mid : Y_TOP + (1 - (t - lo) / (hi - lo)) * (Y_BOT - Y_TOP));
-    wrap.append(curve(cells.map((c, i) => [i * 100 + 50, yOf(c.temp)]), n));
     cells.forEach((c, i) => {
-      const y = yOf(c.temp);
-      const li = el("li", "wx-h" + (c.now ? " is-now" : ""));
+      const mid0 = !c.now && c.t.getHours() === 0;
+      const li = el("li", "wx-h" + (c.now ? " is-now" : "") + (mid0 ? " is-day" : ""));
       li.style.setProperty("--i", i);
       const w = wmo(c.code), p = rnd(c.p) || 0;
       const vis = hide(el("div", "wx-hv"));
-      const lab = el("span", "wx-ht mono", deg(c.temp));
-      lab.style.top = fx(y - 19) + "px";
-      const dot = el("i", "wx-hd");
-      dot.style.top = fx(y) + "px";
-      const mid0 = !c.now && c.t.getHours() === 0;
-      vis.append(lab, dot, icon(skyIcon(w.kind, c.day)), el("span", "wx-hp mono" + (p >= 50 ? " hi" : ""), p >= 20 ? p + "%" : ""),
-        el("span", "wx-hh mono", c.now ? "Now" : mid0 ? weekday(c.t) : fmtHour(c.t)));
+      vis.append(el("span", "wx-hh", c.now ? "Now" : mid0 ? weekday(c.t) : fmtHour(c.t)), icon(skyIcon(w.kind, c.day)),
+        el("span", "wx-ht", deg(c.temp)), el("span", "wx-hp" + (p >= 50 ? " hi" : ""), p >= 20 ? p + "%" : ""));
       li.append(vis, el("span", "sr-only",
         `${c.now ? "Now" : (mid0 ? weekday(c.t, true) + " " : "") + NT.fmtTime(c.t)}: ${deg(c.temp)}, ${w.label.toLowerCase()}${p >= 20 ? `, ${p}% chance of precipitation` : ""}.`));
       row.append(li);
     });
-    wrap.append(row);
-    sec.append(wrap);
+    scroll.append(row);
+    sec.append(scroll);
     return sec;
   }
 
-  /* daily */
+  /* daily: a plain table, columns aligned */
   function daysBlock(m) {
     const sec = el("section", "wx-days");
-    sec.setAttribute("aria-label", "Next days");
     const days = [];
     for (let k = m.di; k < Math.min(m.dt.length, m.di + 7); k++) {
       const date = wall(m.dt[k]);
       if (date) days.push({ k, date, lo: m.dv("temperature_2m_min", k), hi: m.dv("temperature_2m_max", k), code: m.dv("weather_code", k), p: rnd(m.dv("precipitation_probability_max", k)) });
     }
-    const all = days.flatMap((x) => [x.lo, x.hi]).concat(m.temp).filter((x) => x != null);
-    const gmin = all.length ? Math.min(...all) : 0, gmax = all.length ? Math.max(...all) : 1, span = gmax - gmin || 1;
-    const ol = el("ol", "wx-dlist");
+    sec.append(heading(`Next ${days.length} days`));
+    const tab = el("table", "wx-dtab");
+    const cell = (tag, cls, text) => el(tag, cls, text);
+    const head = el("tr");
+    const th = (text, cls, sr) => { const h = cell("th", cls); h.scope = "col"; h.append(sr ? el("span", "sr-only", text) : document.createTextNode(text)); return h; };
+    const wet = days.some((x) => x.p != null && x.p >= 20);   // a dry week drops the rain column instead of showing it empty
+    head.append(th("Day", "wx-dn", true), th("Conditions", "wx-dc", true));
+    if (wet) head.append(th("Rain", "wx-dr"));
+    head.append(th("Low", "wx-dlo"), th("High", "wx-dhi"));
+    const thead = el("thead");
+    thead.append(head);
+    const body = el("tbody");
     days.forEach((x, n) => {
       const today = x.k === m.di, w = wmo(x.code);
-      const li = el("li", "wx-day" + (today ? " is-today" : ""));
-      li.style.setProperty("--i", n);
-      const range = el("span", "wx-range");
-      if (x.lo != null && x.hi != null) {
-        const b = el("b");
-        b.style.left = pct((x.lo - gmin) / span);
-        b.style.width = pct((x.hi - x.lo) / span);
-        range.append(b);
-      }
-      if (today && m.temp != null) { const i = el("i"); i.style.left = pct((m.temp - gmin) / span); range.append(i); }
-      const vis = [el("span", "wx-dn", today ? "Today" : weekday(x.date)), icon(skyIcon(w.kind, true), "wx-dic"),
-        el("span", "wx-dr mono" + (x.p >= 50 ? " hi" : ""), x.p != null && x.p >= 20 ? x.p + "%" : ""),
-        el("span", "wx-dlo mono", deg(x.lo)), range, el("span", "wx-dhi mono", deg(x.hi))];
-      vis.forEach(hide);
-      li.append(...vis, el("span", "sr-only",
-        `${today ? "Today" : weekday(x.date, true)}: ${w.label.toLowerCase()}, low ${deg(x.lo)}, high ${deg(x.hi)}${x.p >= 20 ? `, ${x.p}% chance of precipitation` : ""}.`));
-      ol.append(li);
+      const tr = el("tr", today ? "is-today" : null);
+      tr.style.setProperty("--i", n);
+      const dn = cell("th", "wx-dn", today ? "Today" : weekday(x.date));
+      dn.scope = "row";
+      if (!today) dn.title = weekday(x.date, true);
+      const rain = x.p != null && x.p >= 20;
+      tr.append(dn, cell("td", "wx-dc", w.label));
+      if (wet) tr.append(cell("td", "wx-dr" + (x.p >= 50 ? " hi" : ""), rain ? x.p + "%" : ""));
+      tr.append(cell("td", "wx-dlo", deg(x.lo)), cell("td", "wx-dhi", deg(x.hi)));
+      body.append(tr);
     });
-    sec.append(ol);
+    tab.append(thead, body);
+    sec.append(tab);
     return sec;
   }
 
-  /* six small tiles */
-  function tile({ label, value, unit, sub, subS, sub2, viz, tip }) {
-    const t = el("div", "wx-tile");
-    if (tip) t.title = tip;
-    const top = el("span", "mono wx-tl", label);
-    const tv = el("div", "wx-tv");
-    tv.append(el("span", "wx-big", value == null || value === "" ? "—" : value));
-    if (unit && value != null) tv.append(el("span", "wx-unit", unit));
-    const z = hide(el("div", "wx-viz"));
-    if (viz) z.append(viz);
-    const s1 = el("span", "mono wx-ts");
-    if (subS) s1.append(sDot(subS));
-    s1.append(document.createTextNode(sub || ""));
-    t.append(top, tv, z, s1);
-    if (sub2) t.append(el("span", "mono wx-ts wx-ts2", sub2));
-    if (tip) t.append(el("span", "sr-only", tip));
-    return t;
+  /* details: key–value rows with hairlines */
+  function kv(name, value, note, opts = {}) {
+    const r = el("div", "wx-row");
+    if (opts.tip) r.title = opts.tip;
+    const dd = el("dd");
+    const v = el("span", "wx-v");
+    if (opts.s) v.append(sDot(opts.s));
+    v.append(document.createTextNode(value == null || value === "" ? "—" : value));
+    if (opts.after) v.append(opts.after);
+    dd.append(v);
+    if (note) dd.append(el("span", "wx-n", note));
+    if (opts.tip) dd.append(el("span", "sr-only", " " + opts.tip));
+    r.append(el("dt", null, name), dd);
+    return r;
   }
-  function meter(frac, s, cls) {   // thin track with a fill, or a marker when cls = "mark"
-    const w = el("div", "wx-meter" + (cls ? " " + cls : ""));
-    const b = el("b");
-    if (s) b.dataset.s = s;
-    if (cls === "mark") b.style.left = pct(frac); else b.style.width = pct(frac);
-    w.append(b);
-    return w;
-  }
-  function tAir(m) {
-    if (!m.aq) return tile({ label: "Air quality", value: null, sub: "Unavailable", tip: "No air quality data for this location." });
-    const bands = el("div", "wx-bands");
-    AQI_LEVELS.forEach(() => bands.append(el("i")));
-    const dot = el("b");
-    dot.dataset.s = m.aq.s;
-    dot.style.left = pct(m.aq.frac);
-    bands.append(dot);
+  function rAir(m) {
+    if (!m.aq) return kv("Air quality", null, "Unavailable", { tip: "No air quality data for this location." });
     const a = m.air;
     const idx = a.unit === "index";
     const pol = [a.pm25 != null ? `PM2.5 ${Math.round(a.pm25)}${idx ? "" : " µg/m³"}` : "", a.pm10 != null ? `PM10 ${Math.round(a.pm10)}${idx ? "" : " µg/m³"}` : ""].filter(Boolean).join(", ");
@@ -826,133 +769,162 @@
       pol ? `${idx ? "Sub-indices" : "Concentrations"}: ${pol}.` : "",
       a.src === "waqi" ? `Station: ${a.full || a.station || "nearest"}${a.dist != null ? ` (${fmtDist(a.dist, m.imp)} away)` : ""}.` : "Modelled by CAMS, about 40 km resolution; local stations can differ.",
       a.time && wall(a.time) ? `Measured ${fmtShort(wall(a.time))} local time.` : ""].filter(Boolean).join(" ");
-    const src = a.src === "waqi" ? [a.station, a.dist != null ? fmtDist(a.dist, m.imp) : ""].filter(Boolean).join(" · ") || "Station" : "CAMS model";
-    return tile({ label: "Air quality", value: String(m.aq.v), sub: m.aq.short, subS: m.aq.s, sub2: src, viz: bands, tip });
+    // the source is named in the footer; the note carries the main pollutant when the level is short enough to leave room
+    const note = m.aq.label.length <= 12 && a.pm25 != null ? `PM2.5 ${Math.round(a.pm25)}${idx ? "" : " µg/m³"}` : "";
+    return kv("Air quality", `${m.aq.v}, ${m.aq.label.toLowerCase()}`, note, { s: m.aq.s, tip });
   }
-  function tUV(m) {
+  function rUV(m) {
     const u = m.uv;
-    let sub2 = "";
-    if (m.uvAhead && uvLevel(m.uvAhead.v).v > u.v) sub2 = `Peak ${uvLevel(m.uvAhead.v).v} at ${fmtShort(m.uvAhead.t)}`;
-    else if (m.uvTomorrow != null) sub2 = `Tomorrow ${uvLevel(m.uvTomorrow).v}`;
+    let note = "";
+    if (m.uvAhead && uvLevel(m.uvAhead.v).v > u.v) note = `Peak ${uvLevel(m.uvAhead.v).v} at ${fmtShort(m.uvAhead.t)}`;
+    else if (m.uvTomorrow != null) note = `Tomorrow ${uvLevel(m.uvTomorrow).v}`;
     const tip = u.v >= 3 ? "Use sun protection when outside." : "No sun protection needed right now.";
-    return tile({ label: "UV index", value: String(u.v), sub: u.label, subS: u.s, sub2, viz: meter(Math.min(u.v, 11) / 11, u.s, "mark"), tip });
+    return kv("UV index", `${u.v}, ${u.label.toLowerCase()}`, note, { s: u.s, tip });
   }
-  function tWind(m) {
+  function rWind(m) {
     const sp = num(m.c.wind_speed_10m), gust = num(m.c.wind_gusts_10m), dir = num(m.c.wind_direction_10m);
     const k = sp == null ? null : m.kmh(sp);
-    let viz = null;
-    if (k != null && k >= 1 && dir != null) {
-      viz = icon("arrow", "wx-arrow");
-      viz.style.setProperty("--deg", Math.round((dir + 180) % 360) + "deg");   // points where the wind blows to
+    let after = null, val = null;
+    if (k != null) {
+      val = k < 1 ? "Calm" : `${rnd(sp)} ${m.u.wind}${dir != null ? " from " + compass(dir) : ""}`;
+      if (k >= 1 && dir != null) {
+        after = hide(icon("arrow", "wx-arrow"));
+        after.style.setProperty("--deg", Math.round((dir + 180) % 360) + "deg");   // points where the wind blows to
+      }
     }
     const tip = k == null ? "" : `${beaufort(k)}${dir != null && k >= 1 ? ` from the ${compass(dir)} (${Math.round(dir)}°)` : ""}.${gust != null ? ` Gusts ${rnd(gust)} ${m.u.wind}.` : ""}`;
-    return tile({ label: "Wind", value: sp == null ? null : String(rnd(sp)), unit: m.u.wind,
-      sub: k == null ? "" : k < 1 ? "Calm" : dir != null ? `From ${compass(dir)}` : beaufort(k),
-      sub2: gust != null ? `Gusts ${rnd(gust)}` : "", viz, tip });
+    const note = [k != null && k >= 1 ? beaufort(k) : "", gust != null ? `gusts ${rnd(gust)}` : ""].filter(Boolean).join(", ");
+    return kv("Wind", val, note ? note[0].toUpperCase() + note.slice(1) : "", { after, tip });
   }
-  function tHumidity(m) {
+  function rHumidity(m) {
     const rh = rnd(m.c.relative_humidity_2m), dp = num(m.c.dew_point_2m);
     let feel = "";
-    if (dp != null) { const c = m.toC(dp); feel = c <= 10 ? "Dry" : c <= 15 ? "Comfortable" : c <= 18 ? "A little humid" : c <= 21 ? "Humid" : c <= 24 ? "Muggy" : "Oppressive"; }
-    return tile({ label: "Humidity", value: rh == null ? null : String(rh), unit: "%", sub: dp != null ? `Dew point ${deg(dp)}` : "",
-      sub2: feel, viz: rh == null ? null : meter(rh / 100), tip: feel ? `${feel} air.` : "" });
+    if (dp != null) { const c = m.toC(dp); feel = c <= 10 ? "dry" : c <= 15 ? "comfortable" : c <= 18 ? "a little humid" : c <= 21 ? "humid" : c <= 24 ? "muggy" : "oppressive"; }
+    return kv("Humidity", rh == null ? null : rh + "%", dp != null ? `Dew point ${deg(dp)}, ${feel}` : "");
   }
-  function sunArc(m) {
-    const W = 100, H = 26, MID = 16, AMP = 10;
-    const has = m.rise0 && m.set0 && !m.polar;
-    const rm = has ? mins(m.rise0) : 360, sm = has ? mins(m.set0) : 1080, noon = (rm + sm) / 2;
-    const Y = (t) => MID - AMP * Math.cos((2 * Math.PI * (t - noon)) / 1440);
-    const X = (t) => (t / 1440) * W;
-    const hz = m.polar === "night" ? MID - AMP - 2 : m.polar === "day" ? MID + AMP + 2 : Y(rm);
-    const path = (a, b) => { let d = ""; for (let t = a; ; t = Math.min(b, t + 15)) { d += (d ? "L" : "M") + fx(X(t)) + " " + fx(Y(t)); if (t >= b) break; } return d; };
-    const s = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "wx-sunv", preserveAspectRatio: "xMinYMid meet", "aria-hidden": "true" });
-    s.append(sv("path", { d: path(0, 1440), class: "wx-sun-all" }));
-    if (m.polar !== "night") s.append(sv("path", { d: m.polar === "day" ? path(0, 1440) : path(rm, sm), class: "wx-sun-day" }));
-    s.append(sv("line", { x1: 0, x2: W, y1: fx(hz), y2: fx(hz), class: "wx-sun-hz" }));
-    const nm = mins(m.now);
-    s.append(sv("circle", { cx: fx(X(nm)), cy: fx(Y(nm)), r: 2.6, class: "wx-sun-dot" + (m.isDay ? " up" : "") }));
-    return s;
-  }
-  function tSun(m) {
+  function rSun(m) {
     if (m.polar || !m.rise0 || !m.set0) {
-      const v = m.polar === "day" ? "24h" : m.polar === "night" ? "0h" : null;
-      return tile({ label: "Daylight", value: v, sub: m.polar === "day" ? "Midnight sun" : m.polar === "night" ? "Polar night" : "Unavailable", viz: sunArc(m) });
+      if (!m.polar) return [];
+      return [kv("Daylight", m.polar === "day" ? "24 hours" : "None", m.polar === "day" ? "Midnight sun" : "Polar night")];
     }
-    const setNext = m.now >= m.rise0 && m.now < m.set0;
-    const next = setNext ? m.set0 : m.now < m.rise0 ? m.rise0 : m.nextRise || m.rise0;
-    const unit = h12() ? (next.getHours() < 12 ? "AM" : "PM") : "";
-    const len = (m.set0 - m.rise0) / 60e3;
-    const inMin = (next - m.now) / 60e3;
-    return tile({ label: setNext ? "Sunset" : "Sunrise", value: fmtShort(next), unit,
-      sub: setNext ? `Rise ${fmtShort(m.rise0)}` : `Set ${fmtShort(m.set0)}`, sub2: inMin > 0 ? `In ${fmtDur(inMin)}` : "",
-      viz: sunArc(m), tip: `${fmtDur(len)} of daylight today.` });
+    const t = (d) => (h12() ? `${fmtShort(d)} ${d.getHours() < 12 ? "AM" : "PM"}` : fmtShort(d));
+    const len = fmtDur((m.set0 - m.rise0) / 60e3);
+    const up = m.now >= m.rise0 && m.now < m.set0;
+    const rise = m.now < m.rise0 || up ? m.rise0 : m.nextRise || m.rise0;
+    const inTo = (d) => { const x = (d - m.now) / 60e3; return x > 0 ? `In ${fmtDur(x)}` : ""; };
+    const tip = `${len} of daylight today.`;
+    const rRise = kv("Sunrise", t(rise), up ? `${len} of daylight` : inTo(rise), { tip });
+    const rSet = kv("Sunset", t(m.set0), up ? inTo(m.set0) : "", { tip });
+    return up ? [rSet, rRise] : [rRise, rSet];
   }
-  function tVisibility(m) {
+  function rVisibility(m) {
     const vis = num(m.c.visibility);
     const k = vis == null ? null : vis / 1000;
-    const val = k == null ? null : m.imp ? k / 1.609344 : k;
-    const big = val == null ? null : val < 10 ? String(Math.round(val * 10) / 10) : String(Math.round(val));
     const levels = [[20, "Excellent"], [10, "Clear"], [4, "Moderate"], [1, "Hazy"], [0.2, "Fog"], [0, "Dense fog"]];
     const lv = k == null ? null : levels.find(([z]) => k >= z);
-    const p = num(m.c.pressure_msl), cc = rnd(m.c.cloud_cover);
-    const pTxt = p == null ? "" : m.imp ? `${(p * 0.02953).toFixed(2)} inHg` : `${Math.round(p)} hPa`;
-    const tip = [pTxt ? `Pressure ${pTxt}.` : "", cc != null ? `Cloud cover ${cc}%.` : ""].filter(Boolean).join(" ");
-    return tile({ label: "Visibility", value: big, unit: m.u.dist, sub: lv ? lv[1] : "", sub2: pTxt,
-      viz: val == null ? null : meter(val / (m.imp ? 12 : 20)), tip });
+    return kv("Visibility", k == null ? null : fmtDist(k, m.imp), lv ? lv[1] : "");
   }
-  function tilesBlock(m) {
-    const grid = el("section", "wx-tiles");
-    grid.setAttribute("aria-label", "Conditions");
-    [tAir, tUV, tWind, tHumidity, tSun, tVisibility].forEach((fn, n) => {
-      let t;
-      try { t = fn(m); } catch (e) { console.error("weather tile", fn.name, e); return; }
-      t.style.setProperty("--i", n);
-      grid.append(t);
+  function rPressure(m) {
+    const p = num(m.c.pressure_msl), cc = rnd(m.c.cloud_cover);
+    const pTxt = p == null ? null : m.imp ? `${(p * 0.02953).toFixed(2)} inHg` : `${Math.round(p)} hPa`;
+    return kv("Pressure", pTxt, cc != null ? `Cloud cover ${cc}%` : "");
+  }
+  function detailsBlock(m) {
+    const sec = el("section", "wx-details");
+    sec.append(heading("Details"));
+    const dl = el("dl", "wx-dl");
+    [rAir, rUV, rWind, rHumidity, rSun, rVisibility, rPressure].forEach((fn) => {
+      let r;
+      try { r = fn(m); } catch (e) { console.error("weather detail", fn.name, e); return; }
+      for (const x of [].concat(r)) { x.style.setProperty("--i", dl.children.length); dl.append(x); }
     });
-    return grid;
+    sec.append(dl);
+    return sec;
   }
   function footBlock(m) {
-    const f = el("footer", "wx-foot mono");
-    const seg = (label, name, href, rest) => {
+    const f = el("footer", "wx-foot");
+    const seg = (name, val, href, rest) => {
       const s = el("span", "wx-src");
-      s.append(document.createTextNode(label + ": "), href ? NT.link(href, "wx-srcl", name) : el("span", null, name));
+      s.append(document.createTextNode(name + " "), href ? NT.link(href, "wx-srcl", val) : el("span", null, val));
       if (rest) s.append(document.createTextNode(rest));
       return s;
     };
     const aw = m.v.src === "accuweather";
-    const parts = [seg("Forecast", aw ? "AccuWeather" : "Open-Meteo", aw ? m.v.link || LINKS.accuweather : LINKS.openmeteo)];
+    const parts = [seg("Forecast from", aw ? "AccuWeather" : "Open-Meteo", aw ? m.v.link || LINKS.accuweather : LINKS.openmeteo)];
     if (m.air) {
       if (m.air.src === "waqi") {
         const rest = `${m.air.station ? ` — ${m.air.station} station` : ""}${m.air.dist != null ? `, ${fmtDist(m.air.dist, m.imp)}` : ""}`;
-        parts.push(seg("AQI", "WAQI", m.air.url || LINKS.waqi, rest));
-      } else parts.push(seg("AQI", "CAMS model (Open-Meteo)", LINKS.cams));
+        parts.push(seg("air quality from", "WAQI", m.air.url || LINKS.waqi, rest));
+      } else parts.push(seg("air quality from", "CAMS (Open-Meteo)", LINKS.cams));
     }
     let where;
     if (m.loc.src === "city") where = "city in Settings";
-    else if (m.loc.src === "ip") where = "network estimate (approx.)";
+    else if (m.loc.src === "ip") where = "network estimate (approximate)";
     else {
       const floor = m.loc.precise ? 0 : 1000;   // rounded coordinates are only good to ~1 km
       const acc = m.loc.acc != null ? Math.max(m.loc.acc, floor) : floor || null;
-      where = acc ? `device ±${fmtAcc(acc, m.imp)}` : "device, exact";
+      where = acc ? `device, ±${fmtAcc(acc, m.imp)}` : "device, exact";
     }
-    parts.push(seg("Location", where));
-    parts.forEach((p, i) => { if (i) f.append(el("span", "wx-sep", "·")); f.append(p); });
+    parts.push(seg("Location:", where));
+    const src = el("p", "wx-srcs");
+    parts.forEach((p, i) => { if (i) src.append(document.createTextNode(i === parts.length - 1 ? ". " : ", ")); src.append(p); });
+    src.append(document.createTextNode("."));
+    f.append(src);
     const notes = [...(m.s.fc.notes || []), ...(m.s.air.notes || [])];
     if (notes.length) {
-      const n = el("span", "wx-note");
+      const n = el("p", "wx-note");
       n.append(sDot("warn"), document.createTextNode(notes.join(" · ")));
       f.append(n);
     }
     return f;
   }
+  /* compact view: three facts on one line (air, UV, wind) instead of the full details list */
+  function glanceBlock(m) {
+    const p = el("p", "wx-glance");
+    const item = (label, value, s) => {
+      const i = el("span", "wx-gi");
+      if (s) i.append(sDot(s));
+      i.append(el("span", "wx-gk", label), el("span", "wx-gv", value));
+      return i;
+    };
+    if (m.aq) p.append(item("Air", `${m.aq.v} ${(m.aq.short || m.aq.label).toLowerCase()}`, m.aq.s));
+    if (m.uv) p.append(item("UV", `${m.uv.v} ${m.uv.label.toLowerCase()}`, m.uv.s));
+    const sp = num(m.c.wind_speed_10m), dir = num(m.c.wind_direction_10m);
+    if (sp != null) p.append(item("Wind", m.kmh(sp) < 1 ? "calm" : `${rnd(sp)} ${m.u.wind}${dir != null ? " " + compass(dir) : ""}`));
+    const rh = rnd(m.c.relative_humidity_2m);
+    if (rh != null) p.append(item("Humidity", rh + "%"));
+    return p;
+  }
+  const MORE_KEY = "nt.wx.more";
+  let expanded = (() => { try { return localStorage.getItem(MORE_KEY) === "1"; } catch { return false; } })();
+  let lastModel = null;
+  function moreToggle() {
+    const b = el("button", "wx-more");
+    b.type = "button";
+    b.dataset.wxf = "more";
+    b.setAttribute("aria-expanded", String(expanded));
+    b.append(el("span", null, expanded ? "Less" : "7-day forecast and details"), icon("chev", "wx-chev"));
+    b.addEventListener("click", () => {
+      expanded = !expanded;
+      try { localStorage.setItem(MORE_KEY, expanded ? "1" : "0"); } catch { /* private mode */ }
+      if (lastModel) paintFull(lastModel);
+    });
+    return b;
+  }
   function paintFull(m) {
     const box = NT.$("weather");
     if (!box) return;
+    lastModel = m;
     const a = document.activeElement;
     const keep = a && box.contains(a) && a.dataset ? a.dataset.wxf : null;
-    const grid = el("div", "wx-grid");
-    grid.append(nowBlock(m), daysBlock(m), hoursBlock(m), tilesBlock(m));
-    box.replaceChildren(headBlock(m), grid, footBlock(m));
+    box.classList.toggle("is-compact", !expanded);
+    if (!expanded) {
+      box.replaceChildren(headBlock(m), nowBlock(m, false), hoursBlock(m, 6), glanceBlock(m), moreToggle());
+    } else {
+      const cols = el("div", "wx-cols");
+      cols.append(daysBlock(m), detailsBlock(m));
+      box.replaceChildren(headBlock(m), nowBlock(m, true), hoursBlock(m), cols, moreToggle(), footBlock(m));
+    }
     if (keep) { const b = box.querySelector(`[data-wxf="${keep}"]`); if (b) b.focus({ preventScroll: true }); }
   }
 
@@ -963,9 +935,9 @@
     if (mini) mini.replaceChildren(hide(shim("wm-sk-a")), hide(shim("wm-sk-b")));
     if (full) {
       const s = el("div", "wx-sk");
-      const grid = el("div", "wx-grid");
-      grid.append(shim("wx-sk-now"), shim("wx-sk-days"), shim("wx-sk-hours"), shim("wx-sk-tiles"));
-      s.append(shim("wx-sk-head"), grid);
+      const cols = el("div", "wx-cols");
+      cols.append(shim("wx-sk-days"), shim("wx-sk-details"));
+      s.append(shim("wx-sk-head"), shim("wx-sk-now"), shim("wx-sk-hours"), cols);
       full.replaceChildren(s);
     }
     setBusy(true);
@@ -989,7 +961,7 @@
     if (mini) {
       const top = el("span", "wm-top");
       top.append(el("span", "wm-temp", "—"));
-      mini.replaceChildren(hide(top), hide(el("span", "wm-sub mono", kind === "net" ? "Offline" : "No location")));
+      mini.replaceChildren(hide(top), hide(el("span", "wm-sub", kind === "net" ? "Offline" : "No location")));
       mini.setAttribute("aria-label", `Weather: ${msg[0]} Open details.`);
       mini.title = msg[0];
     }

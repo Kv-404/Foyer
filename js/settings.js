@@ -357,7 +357,7 @@
     name.addEventListener("input", () => save("profile.name", clean(name.value), false));
 
     const theme = seg({
-      options: [{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }],
+      options: [{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "ultra", label: "Ultra dark" }],
       value: a.theme, fk: "theme",
       onChange: (v) => { save("appearance.theme", v, false); applyTheme(v); },
     });
@@ -387,7 +387,7 @@
         row({ label: "Your name", hint: "Used in the greeting. Leave empty for a plain hello.", control: name }),
       ]),
       group("Appearance", [
-        row({ label: "Theme", hint: "System follows your device.", control: theme }),
+        row({ label: "Theme", hint: "System follows your device. Ultra dark is pure black.", control: theme }),
         row({ label: "Motion", hint: "Reduced turns animation off. Your device setting is always respected.", control: motion }),
       ]),
       group("Clock", [fmtRow, row({ label: "Show seconds", control: secs })]),
@@ -1131,7 +1131,7 @@
     };
     const oneOf = (list) => (v) => (list.includes(v) ? v : undefined);
     fix(o.profile, "name", (v) => clean(v));
-    fix(o.appearance, "theme", oneOf(["system", "light", "dark"]));
+    fix(o.appearance, "theme", oneOf(["system", "light", "dark", "ultra"]));
     fix(o.appearance, "motion", oneOf(["full", "reduced"]));
     fix(o.search, "engine", (v) => (own(ENGINES, v) ? v : undefined));
     fix(o.search, "custom", (v) => engineUrl(v) || "");

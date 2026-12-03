@@ -97,7 +97,7 @@
 }
 .st-tab:hover, .st-tab[aria-selected="true"] { color: var(--ink); }
 .st-tab:focus-visible { outline-offset: -2px; border-radius: 11px; }
-.st-n { font-size: 10px; color: var(--subtle); font-variant-numeric: tabular-nums; }
+.st-n { font-size: 10.5px; color: var(--subtle); font-variant-numeric: tabular-nums; }
 .st-tab[aria-selected="true"] .st-n { color: var(--muted); }
 
 /* ───────── scrolling body ───────── */
@@ -171,7 +171,7 @@ label.st-row-label { cursor: pointer; }
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
   padding: 2px; border-radius: 10px; background: var(--st-track);
 }
-.st-seg[data-n="3"] { --n: 3; }
+.st-seg[data-n="3"] { --n: 3; } .st-seg[data-n="4"] { --n: 4; }
 .st-seg::before {
   content: ""; position: absolute; top: 2px; bottom: 2px; left: 2px;
   width: calc((100% - 4px) / var(--n));
@@ -180,7 +180,7 @@ label.st-row-label { cursor: pointer; }
   transition: transform .45s var(--ease);
 }
 .st-seg[data-i="1"] { --i: 1; }
-.st-seg[data-i="2"] { --i: 2; }
+.st-seg[data-i="2"] { --i: 2; } .st-seg[data-i="3"] { --i: 3; }
 .st-seg-btn {
   position: relative; z-index: 1;
   height: 28px; padding: 0 12px; border-radius: 8px;
@@ -237,13 +237,13 @@ label.st-row-label { cursor: pointer; }
 .st-item-host { margin-top: 2px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .st-badge {
   margin-left: 8px; padding: 0 5px; border: 1px solid var(--line); border-radius: 5px;
-  font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--subtle);
+  font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--subtle);
 }
 .st-ibtn { width: 30px; height: 30px; }
 .st-ibtn:disabled { opacity: .3; cursor: default; }
 .st-ibtn:disabled:hover { background: none; color: var(--muted); }
 .st-rm:hover { color: var(--bad); background: color-mix(in oklab, var(--bad) 10%, transparent); }
-.st-empty { list-style: none; padding: 14px; font-size: 12.5px; color: var(--subtle); }
+.st-empty { list-style: none; padding: 14px; font-size: 12.5px; color: var(--muted); }
 .st-new { animation: st-new 1.2s var(--ease) both; }
 @keyframes st-new {
   0% { opacity: 0; transform: translateY(-4px); background: var(--fill-strong); }

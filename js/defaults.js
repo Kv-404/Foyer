@@ -20,7 +20,7 @@ const NT_DEFAULTS = {
   profile: { name: "" },
 
   appearance: {
-    theme: "system",      // system | light | dark
+    theme: "system",      // system | light | dark | ultra
     hour12: false,
     seconds: true,
     motion: "full",       // full | reduced
