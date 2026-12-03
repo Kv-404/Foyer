@@ -513,7 +513,7 @@
     syncSuggest();
     if (state.pendingCustom) say(cMsg, `Enter a URL to start using it. Until then, searches still use ${(ENGINES[savedKey()] || {}).name}.`);
     const foc = toggle(s.focus !== false, "focus", (v) => save("search.focus", v, false));
-    const focRow = row({ label: "Start in Foyer's search bar", hint: "A new tab puts the cursor here instead of the browser's address bar. To get there the tab reopens itself once, so the address bar shows Foyer's address.", control: foc });
+    const focRow = row({ label: "Start in Foyer's search bar", hint: "A new tab puts the cursor here instead of the browser's address bar. To do it the tab quietly reopens itself once (about 50 ms); the address bar stays empty.", control: foc });
     p.append(engSec, group("New tab", [focRow]), group("Privacy", [suggRow]));
   }
 

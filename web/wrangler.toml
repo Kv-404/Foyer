@@ -1,5 +1,7 @@
 # Foyer website: `sh web/build.sh && cd web && wrangler deploy`
+# Pushes to main deploy automatically (.github/workflows/deploy.yml).
 name = "foyer"
+account_id = "8a94f3cbdca559e207f44875697856c2"
 main = "worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = false

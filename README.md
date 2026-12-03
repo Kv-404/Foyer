@@ -109,7 +109,7 @@ Press `,`. Eight sections: General, Search, Weather, Sections, News, Projects, D
 3. Click **Load unpacked** and choose the repository folder.
 4. Open a new tab. If the browser asks whether to keep the new tab page, choose **Keep**.
 
-A new tab starts with the cursor in Foyer's search bar, not the browser's address bar. To get there the tab reopens itself once, so the address bar shows Foyer's address; turn it off in **Settings → Search** if you prefer the browser's.
+A new tab starts with the cursor in Foyer's search bar, not the browser's address bar, and the address bar stays empty. To do it the tab quietly reopens itself once (about 50 ms, see `js/focus.js`); turn it off in **Settings → Search** if you prefer the browser's.
 
 If news or status does not load, the browser may be holding back site access. Click **Allow access** in the top bar, or set **Site access** to *On all sites* in the extension's details.
 
@@ -154,6 +154,8 @@ The same page also runs as a website at [foyer.kv404.dev](https://foyer.kv404.de
 ```sh
 sh web/build.sh && cd web && wrangler deploy
 ```
+
+Every push to `main` that touches the page deploys it automatically through GitHub Actions (`.github/workflows/deploy.yml`), once the repository has a `CLOUDFLARE_API_TOKEN` secret.
 
 ## Project layout
 
