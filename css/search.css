@@ -1,0 +1,270 @@
+/* Foyer — search bar (omnibox). Scoped to #search-root / .search-*; tokens from base.css only.
+   Structure (built by js/search.js):
+   #search-root.search[data-focus|data-value|data-open|data-going]
+     .search-shell > .search-glow + .search-bar (engine · input · hint)
+     .search-panel > .search-inner > .search-body (.search-hl + [role=listbox]) + .search-foot */
+
+/* The root is a stacking context above the cards below so the panel can float over them.
+   Its entrance animation runs on .search-shell instead: an animated ancestor would become a
+   backdrop root and stop the panel's glass from blurring the page behind it. */
+#search-root.search {
+  position: relative;
+  z-index: 10;
+  animation: none;
+  --search-h: 50px;
+  --search-glow: 0.09;
+}
+:root[data-mode="dark"] #search-root.search { --search-glow: 0.16; }
+
+.search-shell {
+  position: relative;
+  animation: rise .9s var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+/* ───────── bar ───────── */
+.search-glow {
+  position: absolute; inset: 16px 8% -12px;
+  border-radius: 999px;
+  background: var(--ink);
+  filter: blur(30px);
+  opacity: 0;
+  transform: scale(.9);
+  pointer-events: none;
+  transition: opacity .9s var(--ease), transform .9s var(--ease);
+}
+.search[data-focus="true"] .search-glow { opacity: var(--search-glow); transform: translateY(2px) scale(1); }
+
+.search-bar {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; gap: 12px;
+  height: var(--search-h);
+  padding: 0 12px 0 18px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  cursor: text;
+  transition: transform .7s var(--ease), box-shadow .7s var(--ease), border-color .4s var(--ease), background-color .4s var(--ease);
+}
+.search-bar:hover { border-color: var(--line-strong); }
+.search[data-focus="true"] .search-bar {
+  transform: translateY(-2px) scale(1.008);
+  border-color: var(--line);
+  box-shadow: var(--shadow-lg);
+}
+
+/* rotating hairline: a soft comet on a conic gradient, masked to the 1px border ring */
+.search-bar::before {
+  content: ""; position: absolute; inset: -1px; z-index: -1;
+  padding: 1px; border-radius: inherit;
+  background: conic-gradient(from var(--angle),
+    transparent 0 50%,
+    color-mix(in oklab, var(--ink) 30%, transparent) 66%,
+    var(--ink) 80%,
+    transparent 94%);
+  -webkit-mask: linear-gradient(var(--ink) 0 0) content-box, linear-gradient(var(--ink) 0 0); /* alpha only */
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .6s var(--ease);
+  animation: search-orbit 4s linear infinite paused;
+}
+.search[data-focus="true"] .search-bar::before { opacity: 1; animation-play-state: running; }
+@keyframes search-orbit { to { --angle: 360deg; } }
+
+/* press on submit */
+.search[data-going="true"] .search-bar { animation: search-press .5s var(--ease); }
+@keyframes search-press { 35% { transform: translateY(-1px) scale(.985); } }
+
+/* engine indicator */
+.search-engine {
+  display: flex; align-items: center; gap: 10px; flex: none;
+  height: 100%;
+  color: var(--muted);
+  cursor: text; user-select: none;
+}
+.search-engine::after { content: ""; width: 1px; height: 20px; margin-left: 4px; background: var(--line); }
+.search-engine-ico {
+  display: grid; place-items: center; flex: none;
+  width: 22px; height: 22px;
+  transition: transform .6s var(--ease), color .3s var(--ease);
+}
+.search-engine-ico svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.search-engine-ico img { width: 16px; height: 16px; border-radius: 4px; filter: grayscale(1); opacity: .75; transition: filter .5s var(--ease), opacity .5s var(--ease); }
+.search-engine-name {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted);
+  max-width: 14ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  transition: color .3s var(--ease);
+}
+.search[data-focus="true"] .search-engine-ico { color: var(--ink); transform: scale(1.06); }
+.search[data-focus="true"] .search-engine-ico img { filter: none; opacity: 1; }
+.search[data-focus="true"] .search-engine-name { color: var(--ink); }
+
+/* input */
+.search-input {
+  flex: 1; min-width: 0; height: 100%;
+  padding: 0; border: 0; outline: none; background: transparent;
+  font: 400 15.5px/1 var(--sans); letter-spacing: -0.01em;
+  color: var(--ink);
+  caret-color: var(--live);
+  text-overflow: ellipsis;
+}
+.search-input:focus-visible { outline: none; }
+.search-input::placeholder { color: var(--subtle); font-weight: 400; opacity: 1; }
+
+/* right hint: "/" when idle, "↵" when there is something to open */
+.search-hint {
+  display: grid; place-items: center; flex: none;
+  min-width: 34px; height: 34px;
+  border-radius: 999px;
+  pointer-events: none; cursor: default;
+}
+.search[data-value="true"] .search-hint { pointer-events: auto; cursor: pointer; }
+.search-kbd {
+  grid-area: 1 / 1;
+  display: grid; place-items: center;
+  min-width: 26px; height: 24px; padding: 0 7px;
+  font-family: var(--mono); font-size: 11px; line-height: 1;
+  color: var(--muted);
+  border: 1px solid var(--line); border-radius: 7px;
+  opacity: 0; transform: scale(.8); filter: blur(2px);
+  transition: opacity .35s var(--ease), transform .5s var(--ease), filter .35s var(--ease),
+    color .25s var(--ease), background-color .25s var(--ease), border-color .25s var(--ease);
+}
+.search:not([data-focus="true"]):not([data-value="true"]) .search-kbd.is-slash,
+.search[data-value="true"] .search-kbd.is-enter { opacity: 1; transform: none; filter: none; }
+.search[data-focus="true"][data-value="true"] .search-kbd.is-enter { color: var(--ink); border-color: var(--line-strong); }
+.search[data-value="true"] .search-hint:hover .search-kbd.is-enter { color: var(--base); background: var(--ink); border-color: var(--ink); }
+
+/* ───────── panel ───────── */
+.search-panel {
+  position: absolute; left: 0; right: 0; top: calc(100% + 10px);
+  box-sizing: content-box;
+  height: var(--h, 0px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--card) 84%, transparent);
+  backdrop-filter: saturate(180%) blur(24px);
+  box-shadow: var(--shadow-lg);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translateY(-6px) scale(.99);
+  transform-origin: 50% 0;
+  transition: height .4s var(--ease), opacity .22s var(--ease), transform .4s var(--ease), visibility 0s linear .4s;
+}
+.search[data-open="true"] .search-panel {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: none;
+  transition: height .45s var(--ease), opacity .3s var(--ease), transform .55s var(--ease), visibility 0s;
+}
+.search-inner { display: flex; flex-direction: column; }
+.search-body { position: relative; padding: 6px; }
+.search-list { display: flex; flex-direction: column; }
+
+/* sliding highlight behind the active row */
+.search-hl {
+  position: absolute; top: 0; left: 6px; right: 6px;
+  height: var(--rh, 44px);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  transform: translateY(var(--y, 0px));
+  opacity: 0;
+  pointer-events: none;
+  transition: transform .38s var(--ease), height .38s var(--ease), opacity .25s var(--ease);
+}
+.search-hl.on { opacity: 1; }
+.search-hl.snap { transition: none; }
+
+/* rows */
+.search-opt {
+  position: relative;
+  display: flex; align-items: center; gap: 12px;
+  height: 44px; padding: 0 12px;
+  border-radius: 12px;
+  font-size: 14.5px; letter-spacing: -0.005em;
+  color: var(--ink);
+  cursor: pointer; user-select: none;
+}
+.search-ico {
+  display: grid; place-items: center; flex: none;
+  width: 26px; height: 26px;
+  border-radius: 8px; border: 1px solid var(--line);
+  color: var(--muted);
+  overflow: hidden;
+  transition: color .25s var(--ease), border-color .25s var(--ease);
+}
+.search-ico svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.search-ico img { width: 16px; height: 16px; filter: grayscale(1); opacity: .8; transition: filter .4s var(--ease), opacity .4s var(--ease); }
+.search-opt[data-kind="sugg"] .search-ico { border-color: transparent; color: var(--subtle); }
+.search-opt[aria-selected="true"] .search-ico { color: var(--ink); border-color: var(--line-strong); }
+.search-opt[data-kind="sugg"][aria-selected="true"] .search-ico { border-color: transparent; }
+.search-opt[aria-selected="true"] .search-ico img { filter: none; opacity: 1; }
+.search-letter { font-size: 11px; font-weight: 600; color: var(--muted); }
+
+.search-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.search-dim { color: var(--muted); }
+.search-em { color: var(--ink); font-weight: 500; }
+.search-meta { font-family: var(--mono); font-size: 11.5px; color: var(--subtle); }
+.search-typed { color: var(--muted); }
+.search-comp { color: var(--ink); font-weight: 550; }
+
+.search-tag {
+  flex: none;
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--subtle);
+}
+.search-ret {
+  display: grid; place-items: center; flex: none;
+  min-width: 22px; height: 20px; padding: 0 5px;
+  font-family: var(--mono); font-size: 11px; line-height: 1;
+  color: var(--muted);
+  border: 1px solid var(--line-strong); border-radius: 6px;
+  opacity: 0; transform: translateX(-4px);
+  transition: opacity .25s var(--ease), transform .4s var(--ease);
+}
+.search-opt[aria-selected="true"] .search-ret { opacity: 1; transform: none; }
+
+/* footer: keys + suggestion source */
+.search-foot {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--subtle);
+  white-space: nowrap;
+}
+.search-foot-keys { display: flex; gap: 14px; min-width: 0; overflow: hidden; }
+.search-foot-key { display: inline-flex; align-items: center; gap: 6px; }
+.search-foot kbd {
+  font: inherit; letter-spacing: 0; text-transform: none;
+  color: var(--muted);
+  border: 1px solid var(--line); border-radius: 5px;
+  padding: 1px 5px;
+}
+.search-foot-src { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ───────── responsive ───────── */
+@media (max-width: 760px) {
+  .search-foot-src { display: none; }
+}
+@media (max-width: 640px) {
+  #search-root.search { --search-h: 52px; }
+  .search-bar { gap: 10px; padding: 0 8px 0 14px; }
+  .search-engine-name, .search-engine::after { display: none; }
+  .search-input { font-size: 16px; }
+  .search-opt { height: 46px; gap: 10px; padding: 0 10px; font-size: 14px; }
+  .search-tag, .search-foot { display: none; }
+}
+@media (hover: none) {
+  .search-kbd.is-slash, .search-foot { display: none; }
+}
+
+/* ───────── reduced motion ─────────
+   base.css switches animations/transitions off; give the frozen ring a full, even hairline instead. */
+:root[data-motion="reduced"] .search-bar::before { background: color-mix(in oklab, var(--ink) 45%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .search-bar::before { background: color-mix(in oklab, var(--ink) 45%, transparent); }
+}
