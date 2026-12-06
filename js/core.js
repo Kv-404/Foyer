@@ -240,6 +240,47 @@
     return img;
   };
 
+  /* ───────── shared state (chrome.storage.local) ─────────
+     For state every tab and the background worker must agree on (the focus timer, the blocker).
+     Outside the extension (the website demo) it falls back to localStorage "nt.s.*". */
+  const useChrome = () => NT.isExt && chrome.storage && chrome.storage.local;
+  NT.shared = {
+    async get(k) {
+      if (useChrome()) { try { return (await chrome.storage.local.get(k))[k]; } catch { return undefined; } }
+      return NT.store.get("s." + k, undefined);
+    },
+    async set(k, v) {
+      if (useChrome()) { try { await chrome.storage.local.set({ [k]: v }); } catch (e) { console.warn("shared", k, e); } return; }
+      NT.store.set("s." + k, v);
+      NT.emit("shared:" + k, v);
+    },
+    on(k, fn) {
+      if (useChrome()) chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c[k]) fn(c[k].newValue); });
+      else {
+        NT.on("shared:" + k, fn);
+        addEventListener("storage", (e) => { if (e.key === "nt.s." + k) { try { fn(JSON.parse(e.newValue)); } catch { fn(undefined); } } });
+      }
+    },
+  };
+
+  /* ───────── country ───────── */
+  /* The saved country, or a guess from the time zone, then the browser language ("en-IN" → IN). */
+  NT.guessCountry = () => {
+    const C = typeof NT_COUNTRIES === "object" ? NT_COUNTRIES : {};
+    let tz = "";
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch {}
+    for (const [k, c] of Object.entries(C)) if ((c.tz || []).includes(tz)) return k;
+    for (const l of navigator.languages || [navigator.language || ""]) {
+      const r = (String(l).split("-")[1] || "").toUpperCase();
+      if (r && Object.prototype.hasOwnProperty.call(C, r)) return r;
+    }
+    return "";
+  };
+  NT.country = () => {
+    const c = NT.get("profile.country");
+    return c && typeof NT_COUNTRIES === "object" && Object.prototype.hasOwnProperty.call(NT_COUNTRIES, c) ? c : "";
+  };
+
   /* ───────── modules ───────── */
   /* NT.register("weather", { init(), refresh() }) — app.js calls init() when the section is on. */
   NT.modules = {};

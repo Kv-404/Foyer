@@ -12,7 +12,17 @@
   const h = NT.el;
   const gear = NT.$("open-settings");
   const ENGINES = typeof NT_ENGINES === "object" && NT_ENGINES ? NT_ENGINES : {};
-  const LIMIT = { projects: 24, feeds: 40, ports: 16, services: 12, pins: 48, categories: 12 };
+  const LIMIT = { projects: 24, feeds: 40, ports: 16, services: 12, pins: 96, categories: 12, block: 100, boards: 12, symbols: 30 };
+  const LOADOUTS = typeof NT_LOADOUTS === "object" && NT_LOADOUTS ? NT_LOADOUTS : {};
+  const AIS = typeof NT_AI === "object" && NT_AI ? NT_AI : {};
+  const SVC_PRESETS = typeof NT_SERVICE_PRESETS === "object" ? NT_SERVICE_PRESETS : [];
+  const TICKERS = typeof NT_TICKERS === "object" ? NT_TICKERS : [];
+  const MARKETS = typeof NT_MARKETS === "object" ? NT_MARKETS : {};
+  const COUNTRIES = typeof NT_COUNTRIES === "object" ? NT_COUNTRIES : {};
+  const THEMES = window.NT_THEMES || {};
+  const ACCENTS = typeof NT_ACCENTS === "object" ? NT_ACCENTS : [];
+  const HEX = /^#[0-9a-f]{6}$/i;
+  const MODES = { system: ["System", "#e9e9ec", "#1d1d1f"], light: ["Light", "#fbfbfd", "#1d1d1f"], dark: ["Dark", "#151517", "#ececef"], ultra: ["Ultra dark", "#000000", "#e8e8ea"] };
   const NAME_MAX = 40;
   const IMPORT_MAX = 256 * 1024;
   const GH_USER = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
@@ -22,13 +32,16 @@
   const SECTION_INFO = {
     brief: ["Daily brief", "A short written summary of your day."],
     weather: ["Weather", "Current conditions and the forecast."],
-    pins: ["Pinned sites", "Your shortcuts, opened with keys 1 to 9."],
+    pins: ["Your sites", "Tiles under the search bar. Keys 1 to 9 open the first nine."],
     bookmarks: ["Bookmarks bar", "Your browser's bookmarks bar, in the top bar."],
     news: ["News", "One merged feed of headlines, filterable by category."],
     projects: ["Projects", "Status and latency of your sites."],
     github: ["GitHub", "Open PRs and issues on your repos."],
     localhost: ["Localhost", "Dev servers running on this machine."],
     services: ["Services", "Status of the services you rely on."],
+    focus: ["Focus timer", "A Pomodoro timer and a site blocker (F)."],
+    pinterest: ["Pinterest", "Your public boards as a mood board (P)."],
+    stocks: ["Markets", "A stock watchlist (M)."],
   };
 
   /* ───────── small helpers ───────── */
@@ -44,7 +57,7 @@
   const sameUrl = (a, b) => { const x = NT.safeUrl(a); return !!x && x === NT.safeUrl(b); };
   const engineUrl = (v) => { const u = httpsUrl(withScheme(v)); return u && u.includes("%s") ? u : null; };
   const validPort = (n) => Number.isInteger(n) && n >= 1 && n <= 65535;
-  const applyTheme = (t, m) => { if (typeof window.NT_applyTheme === "function") window.NT_applyTheme(t, m); };
+  const applyTheme = (t, m, a) => { if (typeof window.NT_applyTheme === "function") window.NT_applyTheme(t, m, a); };
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const rawList = (path) => { const v = NT.get(path); return Array.isArray(v) ? v : []; };
   let uidN = 0;
@@ -66,16 +79,23 @@
   const coords = (c) => `${c.lat.toFixed(2)}, ${c.lon.toFixed(2)}`;
 
   /* ───────── state ───────── */
+  /* Tabs. "when" hides a tab until its panel is on, so people only see what they use. */
+  const on = (k) => NT.get("sections." + k) !== false;
   const SECTIONS = [
-    { id: "general", tab: "General", title: "General", desc: "Greeting, appearance and clock.", render: renderGeneral },
-    { id: "search", tab: "Search", title: "Search", desc: "Where your searches go, and what is sent while you type.", render: renderSearch },
-    { id: "weather", tab: "Weather", title: "Weather", desc: "Location and units for the forecast and air quality.", render: renderWeather },
-    { id: "sections", tab: "Sections", title: "Sections", desc: "Choose which blocks appear on the page.", render: renderSections },
-    { id: "news", tab: "News", title: "News", desc: "Categories and the feeds behind them. Everything on is merged into the All view; turn off what you don't read.", render: renderNews },
-    { id: "projects", tab: "Projects", title: "Projects", desc: "Your deployed sites. Checked every 5 minutes for status and latency.", render: renderProjects },
-    { id: "developer", tab: "Developer", title: "Developer", desc: "GitHub activity, local dev servers and the services you rely on.", render: renderDeveloper },
-    { id: "data", tab: "Data", title: "Data & privacy", desc: "Back up, restore or reset. What leaves this browser, and where it goes.", render: renderData },
+    { id: "home", tab: "Home", title: "Home screen", desc: "What shows on your new tab. Turn off anything you don't need.", render: renderHome },
+    { id: "look", tab: "Look", title: "Look", desc: "Colours, clock and animation.", render: renderLook },
+    { id: "search", tab: "Search", title: "Search", desc: "Where your searches go, and Ask AI.", render: renderSearch },
+    { id: "weather", tab: "Weather", title: "Weather", desc: "Location and units.", render: renderWeather, when: () => on("weather") },
+    { id: "news", tab: "News", title: "News", desc: "Local news and the topics you read. Turn off what you don't want.", render: renderNews, when: () => on("news") },
+    { id: "focus", tab: "Focus", title: "Focus", desc: "Timer lengths and the sites to block. Blocking works in every tab, even with Foyer closed.", render: renderFocus, when: () => on("focus") },
+    { id: "stocks", tab: "Markets", title: "Markets", desc: "Your watchlist and the ticker along the bottom.", render: renderStocks, when: () => on("stocks") },
+    { id: "pinterest", tab: "Pinterest", title: "Pinterest", desc: "Public boards or profiles, shown as a mood board. No login.", render: renderPinterest, when: () => on("pinterest") },
+    { id: "developer", tab: "Developer", title: "Developer", desc: "GitHub, your sites' uptime, local servers and service status.", render: (p, o) => { renderDeveloper(p, o); renderProjects(p, o); }, when: () => ["github", "projects", "services", "localhost"].some((k) => NT.get("sections." + k) === true) },
+    { id: "data", tab: "Backup", title: "Backup & privacy", desc: "Save or restore your settings, start fresh, and what leaves this browser.", render: renderData },
   ];
+  const ALIAS = { general: "home", sections: "home", projects: "developer" };   // old names still open the right tab
+  let VIS = SECTIONS;
+  const visible = () => SECTIONS.filter((x) => !x.when || x.when());
   const state = { pendingCustom: false, pendingCity: false, expanded: new Set(), needAccess: [], flash: null };
   let isOpen = false, current = 0, writing = 0;
   let drawer, nav, body, tabs = [];
@@ -346,7 +366,9 @@
   }
 
   /* ───────── 1. General ───────── */
-  function renderGeneral(p) {
+  function renderHome(p, opts) { renderGeneral(p, opts, "home"); }
+  function renderLook(p, opts) { renderGeneral(p, opts, "look"); }
+  function renderGeneral(p, opts, part) {
     const a = NT.get("appearance") || {};
 
     const name = h("input", "input st-in");
@@ -356,11 +378,81 @@
     name.dataset.fk = "name";
     name.addEventListener("input", () => save("profile.name", clean(name.value), false));
 
-    const theme = seg({
-      options: [{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "ultra", label: "Ultra dark" }],
-      value: a.theme, fk: "theme",
-      onChange: (v) => { save("appearance.theme", v, false); applyTheme(v); },
+    /* theme: modes + colour themes, as swatches (role=radiogroup) */
+    const theme = h("div", "st-themes");
+    theme.setAttribute("role", "radiogroup");
+    const themeOpts = [
+      ...Object.entries(MODES).map(([k, [name, base, ink]]) => ({ k, name, base, ink, acc: ink })),
+      ...Object.entries(THEMES).map(([k, t]) => ({ k, name: t.name, base: t.base, ink: t.ink, acc: t.accent })),
+    ];
+    const cur = themeOpts.some((o) => o.k === a.theme) ? a.theme : "system";
+    themeOpts.forEach((o) => {
+      const b = h("button", "st-theme");
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String(o.k === cur));
+      b.tabIndex = o.k === cur ? 0 : -1;
+      b.dataset.fk = "theme:" + o.k;
+      const sw = h("i");
+      sw.style.setProperty("--sw-base", o.base);
+      sw.style.setProperty("--sw-ink", o.ink);
+      sw.style.setProperty("--sw-acc", o.acc);
+      b.append(sw, h("span", null, o.name));
+      b.addEventListener("click", () => { save("appearance.theme", o.k, { focus: "theme:" + o.k }); applyTheme(o.k); });
+      theme.append(b);
     });
+    theme.addEventListener("keydown", (e) => {
+      const bs = [...theme.children], i = bs.indexOf(document.activeElement);
+      const j = arrowStep(e, i, bs.length, 5);
+      if (i < 0 || j < 0) return;
+      e.preventDefault();
+      bs[j].click();
+    });
+
+    /* accent: theme default, swatches, or any colour */
+    const accent = h("div", "st-accents");
+    accent.setAttribute("role", "radiogroup");
+    const curAcc = HEX.test(a.accent || "") ? a.accent.toLowerCase() : "";
+    const accBtn = (val, label) => {
+      const b = h("button", "st-acc" + (val ? "" : " auto"));
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-label", label);
+      b.title = label;
+      b.setAttribute("aria-checked", String(curAcc === val));
+      b.dataset.fk = "acc:" + (val || "auto");
+      if (val) b.style.setProperty("--sw-acc", val);
+      b.addEventListener("click", () => { save("appearance.accent", val, { focus: "acc:" + (val || "auto") }); applyTheme(undefined, undefined, val); });
+      return b;
+    };
+    accent.append(accBtn("", "Theme default"), ...ACCENTS.map((c) => accBtn(c.toLowerCase(), c)));
+    const pick = h("input", "st-acc-pick");
+    pick.type = "color";
+    pick.value = curAcc || "#059669";
+    pick.title = "Any colour";
+    pick.setAttribute("aria-label", "Pick any accent colour");
+    pick.addEventListener("input", () => applyTheme(undefined, undefined, pick.value));
+    pick.addEventListener("change", () => save("appearance.accent", pick.value.toLowerCase()));
+    accent.append(pick);
+
+    /* country */
+    const country = h("select", "input st-select");
+    country.dataset.fk = "country";
+    const guess = NT.guessCountry ? NT.guessCountry() : "";
+    const none = h("option", null, guess && COUNTRIES[guess] ? `Not set · ${COUNTRIES[guess].name}?` : "Not set");
+    none.value = "";
+    country.append(none, ...Object.entries(COUNTRIES).sort((x, y) => x[1].name.localeCompare(y[1].name)).map(([k, c]) => { const o = h("option", null, c.name); o.value = k; return o; }));
+    country.value = NT.country ? NT.country() : "";
+    country.addEventListener("change", async () => {
+      const v = country.value;
+      if (v && NT.get("news.local") !== false) await NT.ensureOrigins(["https://news.google.com/"]);
+      save("profile.country", v);
+      announce(v ? `Country set to ${COUNTRIES[v].name}. Local news follows it.` : "Country cleared.");
+    });
+
+    /* home screen pieces */
+    const L = NT.get("layout") || {};
+    const lay = (path, label, hint) => row({ label, hint, control: toggle(NT.get(path) !== false, "lay:" + path, (v) => save(path, v, false)) });
     const motion = seg({
       options: [{ value: "full", label: "Full" }, { value: "reduced", label: "Reduced" }],
       value: a.motion === "reduced" ? "reduced" : "full", fk: "motion",
@@ -382,16 +474,50 @@
 
     const secs = toggle(a.seconds !== false, "seconds", (v) => save("appearance.seconds", v, false));
 
+    const lo = seg({
+      options: Object.entries(LOADOUTS).map(([value, L]) => ({ value, label: L.name })),
+      value: NT.get("profile.loadout"), fk: "loadout",
+      onChange: (v) => {
+        const L = LOADOUTS[v];
+        if (!L) return;
+        const next = { ...(NT.get("sections") || {}) };
+        for (const k of Object.keys(next)) next[k] = L.on.includes(k);
+        save("profile.loadout", v, false);
+        save("sections", next, false);
+        announce(`${L.name} loadout. ${L.hint}`);
+      },
+    });
+    lo.classList.add("st-seg-wrap");
+    const tourBtn = actionBtn("Take the tour", "tour", () => NT.tour && NT.tour.open());
+    if (part === "look") {
+      p.append(
+        group("Theme", [theme]),
+        group("Accent colour", [row({ label: "Accent", hint: "Buttons, switches, rings and highlights.", control: accent, stack: true })]),
+        group("Clock", [fmtRow, row({ label: "Show seconds", control: secs })]),
+        group("Animation", [row({ label: "Motion", hint: "Reduced turns animation off. Your device setting is always respected.", control: motion })]),
+      );
+      return;
+    }
     p.append(
-      group("Profile", [
+      group("You", [
         row({ label: "Your name", hint: "Used in the greeting. Leave empty for a plain hello.", control: name }),
+        row({ label: "Where you are", hint: "For local news and your home market.", control: country }),
       ]),
-      group("Appearance", [
-        row({ label: "Theme", hint: "System follows your device. Ultra dark is pure black.", control: theme }),
-        row({ label: "Motion", hint: "Reduced turns animation off. Your device setting is always respected.", control: motion }),
+      group("Show on the screen", [
+        lay("sections.bookmarks", "Bookmarks bar", "Your browser's bookmarks along the top. Turn it off and everything moves up."),
+        lay("layout.greeting", "Greeting", "\u201cGood morning, \u2026\u201d above the clock."),
+        lay("layout.date", "Date", "Day, date and week in the top corner."),
+        lay("sections.pins", "Your sites", "The tiles under the search bar."),
+        lay("layout.meters.day", "Day bar", "How much of today has gone."),
+        lay("layout.meters.week", "Week bar", null),
+        lay("layout.meters.year", "Year bar", null),
       ]),
-      group("Clock", [fmtRow, row({ label: "Show seconds", control: secs })]),
     );
+    renderPanels(p);
+    p.append(group("Start over", [
+      row({ label: "Quick setup", hint: "Pick a starting point. It turns a set of panels on; you can still change each one above.", control: lo, stack: true }),
+      row({ label: "Setup tour", hint: "Walk through your sites, panels and extras again.", control: tourBtn, assoc: false }),
+    ]));
   }
 
   /* ───────── 2. Search ───────── */
@@ -514,7 +640,17 @@
     if (state.pendingCustom) say(cMsg, `Enter a URL to start using it. Until then, searches still use ${(ENGINES[savedKey()] || {}).name}.`);
     const foc = toggle(s.focus !== false, "focus", (v) => save("search.focus", v, false));
     const focRow = row({ label: "Start in Foyer's search bar", hint: "A new tab puts the cursor here instead of the browser's address bar. To do it the tab quietly reopens itself once (about 50 ms); the address bar stays empty.", control: foc });
-    p.append(engSec, group("New tab", [focRow]), group("Privacy", [suggRow]));
+    const aiSel = h("select", "input st-select");
+    aiSel.dataset.fk = "ai";
+    for (const [k, a] of [...Object.entries(AIS), ["off", { name: "Off" }]]) {
+      const o = h("option", null, a.name);
+      o.value = k;
+      aiSel.append(o);
+    }
+    aiSel.value = own(AIS, s.ai) || s.ai === "off" ? s.ai : "claude";
+    aiSel.addEventListener("change", () => save("search.ai", aiSel.value, false));
+    const aiRow = row({ label: "Ask AI with", hint: "Shift+Enter or the Ask AI chip opens your assistant with the question filled in, signed in with your own account. Foyer sees nothing and keeps no keys.", control: aiSel });
+    p.append(engSec, group("AI", [aiRow]), group("New tab", [focRow]), group("Privacy", [suggRow]));
   }
 
   /* ───────── 3. Weather ───────── */
@@ -767,17 +903,44 @@
   }
 
   /* ───────── 4. Sections ───────── */
-  function renderSections(p) {
-    const s = NT.get("sections") || {};
-    const rows = Object.keys(s).filter((k) => typeof s[k] === "boolean").map((k) => {
-      const [label, hint] = SECTION_INFO[k] || [k.charAt(0).toUpperCase() + k.slice(1), null];
-      return row({ label, hint, control: toggle(s[k], "sec:" + k, (v) => save("sections." + k, v, false)) });
-    });
-    p.append(group("Show on the page", rows, { note: "Pins are edited on the page with Edit." }));
+  function renderPanels(p) {
+    const sw = (k, label, hint) => row({ label, hint, control: toggle(NT.get("sections." + k) !== false, "sec:" + k, (v) => save("sections." + k, v)) });
+    const BL = [["outside", "Weather outside", null], ["headline", "Top headline", null], ["focus", "Focus timer", null],
+      ["markets", "Markets", null], ["pinterest", "Pinterest pins", null], ["sites", "Your sites' uptime", null],
+      ["github", "GitHub", null], ["systems", "Services and servers", null]];
+    const lines = BL.map(([k, label, hint]) => row({ label, hint, control: toggle(NT.get("layout.brief." + k) !== false, "bl:" + k, (v) => save("layout.brief." + k, v, false)) }));
+    p.append(
+      group("Panels", [
+        sw("brief", "Daily brief", "A few lines under the search bar about your day."),
+        sw("weather", "Weather", "Now, today and the week. Key W."),
+        sw("news", "News", "Headlines you pick. Key N."),
+        sw("focus", "Focus timer", "A timer that can block distracting sites. Key F."),
+        sw("stocks", "Markets", "A stock watchlist and ticker. Key M."),
+        sw("pinterest", "Pinterest", "Your boards as a mood board. Key P."),
+      ], { note: "Each panel you turn on gets its own tab here." }),
+      group("For developers", [
+        sw("github", "GitHub", "Open pull requests and issues."),
+        sw("projects", "Site uptime", "Is your website up?"),
+        sw("services", "Service status", "GitHub, Vercel, Cloudflare and more."),
+        sw("localhost", "Local servers", "Dev servers running on this computer."),
+      ], { note: "Off unless you build software." }),
+      group("What the brief says", lines),
+    );
   }
+
 
   /* ───────── 5. News ───────── */
   function renderNews(p, opts) {
+    const cc = NT.country ? NT.country() : "";
+    const localSw = toggle(NT.get("news.local") !== false, "news-local", async (v) => {
+      if (v && cc) await NT.ensureOrigins(["https://news.google.com/"]);
+      save("news.local", v, false);
+    }, !cc);
+    p.append(group("Local", [row({
+      label: cc ? `Local news · ${COUNTRIES[cc].name}` : "Local news",
+      hint: cc ? "A tab with Google News for your country, first in the list." : "Pick your country in General first.",
+      control: localSw,
+    })]));
     const cats = rawList("news.categories").filter(isObj);
     const locate = (list, id, i) => (list[i] && String(list[i].id) === id ? i : list.findIndex((c) => c && String(c.id) === id));
 
@@ -1041,16 +1204,194 @@
       },
     });
 
+    const presets = h("div", "st-presets");
+    for (const ps of SVC_PRESETS) {
+      const have = rawList("services").some((x) => x && sameUrl(x.url, ps.url));
+      const b = actionBtn((have ? "✓ " : "+ ") + ps.name, "svc-pre:" + ps.name, async () => {
+        if (have) return removeAt("services", rawList("services").findIndex((x) => x && sameUrl(x.url, ps.url)), "svc");
+        const ok = await NT.ensureOrigins([ps.url]);
+        if (!ok) return announce(deniedText(ps.url, "service"));
+        const next = rawList("services");
+        if (next.length >= LIMIT.services) return;
+        next.push({ ...ps });
+        save("services", next, { fresh: "svc:" + ps.url });
+        announce(`Added ${ps.name}.`);
+      }, "btn ghost st-pre" + (have ? " on" : ""));
+      b.setAttribute("aria-pressed", String(have));
+      presets.append(b);
+    }
     p.append(
       group("GitHub", [ghRow]),
       group("Localhost ports", [chips, pForm, pMsg], {
         meta: `${ports.length} / ${LIMIT.ports}`,
         note: "Checked on localhost. These requests never leave your machine.",
       }),
-      group("Services", [sUl, sAdd.form, sAdd.msg], {
+      group("Services", [presets, sUl, sAdd.form, sAdd.msg], {
         meta: `${svcCount} / ${LIMIT.services}`,
         note: "Any Statuspage.io site, for example https://www.githubstatus.com.",
       }),
+    );
+  }
+
+  /* ───────── Focus: timer + blocker ───────── */
+  function numIn(path, fk, min, max) {
+    const i = h("input", "input st-num");
+    i.type = "number"; i.min = String(min); i.max = String(max); i.step = "1";
+    i.value = String(NT.get(path));
+    i.dataset.fk = fk;
+    i.addEventListener("change", () => {
+      const n = Math.round(Number(i.value));
+      if (!Number.isFinite(n) || n < min || n > max) { i.value = String(NT.get(path)); return; }
+      save(path, n, false);
+    });
+    return i;
+  }
+  function chipList(values, label, fkp, onRemove) {
+    const ul = h("ul", "st-chips");
+    ul.setAttribute("aria-label", label);
+    values.forEach((v, j) => {
+      const li = h("li", "st-chip");
+      const rm = h("button", "st-chip-x");
+      rm.type = "button";
+      rm.dataset.fk = `${fkp}-rm:${j}`;
+      rm.setAttribute("aria-label", `Remove ${v}`);
+      rm.append(icon("remove"));
+      rm.addEventListener("click", () => onRemove(v, j));
+      li.append(h("span", null, v), rm);
+      ul.append(li);
+    });
+    if (!values.length) ul.append(h("li", "st-empty", "None yet."));
+    return ul;
+  }
+  function oneInput({ fk, ph, label, onAdd }) {
+    const f = h("form", "st-add st-add-one");
+    f.noValidate = true;
+    const i = h("input", "input");
+    i.type = "text"; i.autocomplete = "off"; i.spellcheck = false; i.maxLength = 300; i.placeholder = ph;
+    i.setAttribute("aria-label", label);
+    i.dataset.fk = fk + ":input"; i.dataset.draft = "";
+    const b = h("button", "btn", "Add");
+    b.type = "submit";
+    const msg = msgEl();
+    i.setAttribute("aria-describedby", msg.id);
+    f.append(i, b);
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      Promise.resolve(onAdd(i.value.trim(), i, msg)).catch((err) => { console.error(err); say(msg, "Something went wrong.", "bad"); });
+    });
+    return [f, msg];
+  }
+  function renderFocus(p) {
+    const f = NT.get("focus") || {};
+    const sites = Array.isArray(f.sites) ? f.sites : [];
+    const blk = toggle(!!f.block, "blk", async (v) => {
+      if (v && NT.focus) {
+        const ok = await NT.focus.allowBlock(sites);
+        if (!ok) { announce(NT.focus.lastError ? `The browser refused the request: ${NT.focus.lastError}` : "Permission wasn't given, so blocking stays off."); return renderPanel(); }
+      }
+      save("focus.block", v);
+    });
+    const mode = seg({
+      options: [{ value: "focus", label: "During focus" }, { value: "always", label: "Always" }],
+      value: f.blockMode === "always" ? "always" : "focus", fk: "blkmode",
+      onChange: (v) => save("focus.blockMode", v, false),
+    });
+    const list = chipList(sites, "Blocked sites", "blk", (v) => { save("focus.sites", sites.filter((x) => x !== v), { focus: "blk:input" }); announce(`Unblocked ${v}.`); });
+    const [form, msg] = oneInput({
+      fk: "blk", ph: "youtube.com", label: "Site to block",
+      onAdd: async (v, input) => {
+        const d = NT.toDomain ? NT.toDomain(v) : null;
+        if (!d) return fail(msg, "Enter a domain, like youtube.com.", input);
+        if (sites.includes(d)) return fail(msg, `${d} is already blocked.`, input);
+        if (sites.length >= LIMIT.block) return fail(msg, `That's the limit of ${LIMIT.block} sites.`, input);
+        if (f.block && NT.focus && !(await NT.focus.allowBlock([d]))) return fail(msg, `Permission for ${d} wasn't given, so it can't be blocked yet.`, input);
+        save("focus.sites", [...sites, d], { focus: "blk:input", clear: ["blk:input"] });
+        announce(`Blocking ${d}.`);
+      },
+    });
+    p.append(
+      group("Timer", [
+        row({ label: "Focus length", hint: "Minutes, 1 to 240.", control: numIn("focus.work", "work", 1, 240) }),
+        row({ label: "Break length", hint: "Minutes, 1 to 60.", control: numIn("focus.rest", "rest", 1, 60) }),
+      ]),
+      (() => {
+        // shown only while blocking is on but Foyer lacks access to some of the sites
+        const slot = h("div");
+        if (f.block && sites.length && NT.focus) NT.focus.missing(sites).then((need) => {
+          if (!need) return;
+          const give = actionBtn("Give permission", "blk-perm", async () => { if (await NT.focus.allowBlock(sites)) renderPanel({ focus: "blk" }); }, "btn");
+          slot.replaceWith(group("Permission needed", [row({ label: "Foyer can't block these sites yet", hint: "Your browser asks once. Without it the blocker does nothing.", control: give, assoc: false, cls: "st-warn" })]));
+        });
+        return slot;
+      })(),
+      group("Site blocker", [
+        row({ label: "Block sites", hint: "Blocked sites open a quiet Foyer page instead. Their short links, embeds and videos on other sites are blocked too (YouTube in a search page, for one). Needs one extra permission, asked for when you turn this on.", control: blk }),
+        row({ label: "When", hint: "During focus blocks only while a focus session runs (press F, then Start). Always blocks all the time.", control: mode, stack: true }),
+        list, form, msg,
+      ], { meta: `${sites.length} / ${LIMIT.block}` }),
+    );
+  }
+
+  /* ───────── Pinterest ───────── */
+  function renderPinterest(p, opts) {
+    const boards = rawList("pinterest.boards").filter(isObj);
+    const ul = h("ul", "st-items");
+    boards.forEach((b, j) => ul.append(item({
+      name: clean(b.name), url: b.url, fk: `pn-rm:${j}`, rmLabel: `Remove ${clean(b.name)}`,
+      fresh: opts.fresh === "pn:" + b.url,
+      onRemove: () => removeAt("pinterest.boards", j, "pn"),
+    })));
+    if (!boards.length) ul.append(h("li", "st-empty", "No boards yet."));
+    const [form, msg] = oneInput({
+      fk: "pn", ph: "pinterest.com/username/board-name", label: "Pinterest board or profile link",
+      onAdd: async (v, input) => {
+        const f = NT.pinFeed ? NT.pinFeed(v) : null;
+        if (!f) return fail(msg, "Paste a public board or profile link from pinterest.com.", input);
+        if (boards.some((b) => b.url === f.page)) return fail(msg, "That board is already added.", input);
+        if (boards.length >= LIMIT.boards) return fail(msg, `That's the limit of ${LIMIT.boards} boards.`, input);
+        const ok = await NT.ensureOrigins(["https://www.pinterest.com/"]);
+        if (!ok) return fail(msg, "Access to pinterest.com wasn't granted, so the board wasn't added.");
+        save("pinterest.boards", [...boards, { name: clean(f.name), url: f.page }], { focus: "pn:input", clear: ["pn:input"], fresh: "pn:" + f.page });
+        announce(`Added ${f.name}.`);
+      },
+    });
+    p.append(group("Boards", [ul, form, msg], { meta: `${boards.length} / ${LIMIT.boards}`, note: "Boards must be public. New pins show within 30 minutes." }));
+  }
+
+  /* ───────── Markets ───────── */
+  function renderStocks(p) {
+    const syms = rawList("stocks.symbols").filter((x) => typeof x === "string");
+    const list = chipList(syms, "Watchlist", "sym", (v) => save("stocks.symbols", syms.filter((x) => x !== v), { focus: "sym:input" }));
+    const home = NT.country && NT.country() && COUNTRIES[NT.country()].market;
+    const mkKeys = Object.keys(MARKETS).sort((x, y) => (x === home ? -1 : y === home ? 1 : 0));
+    const mSel = h("select", "input st-select");
+    mSel.dataset.fk = "mkt";
+    for (const k of mkKeys) { const o = h("option", null, MARKETS[k].name + (k === home ? " (yours)" : "")); o.value = k; mSel.append(o); }
+    mSel.value = state.market && MARKETS[state.market] ? state.market : mkKeys[0];
+    mSel.addEventListener("change", () => { state.market = mSel.value; renderPanel({ focus: "mkt" }); });
+    const quick = h("div", "st-presets");
+    for (const t of (MARKETS[mSel.value] || { list: TICKERS }).list) {
+      const have = syms.includes(t.s);
+      const b = actionBtn((have ? "✓ " : "+ ") + t.name, "tk:" + t.s, () => save("stocks.symbols", have ? syms.filter((x) => x !== t.s) : [...syms, t.s].slice(0, LIMIT.symbols)), "btn ghost st-pre" + (have ? " on" : ""));
+      b.setAttribute("aria-pressed", String(have));
+      quick.append(b);
+    }
+    const [form, msg] = oneInput({
+      fk: "sym", ph: "AAPL, ^NSEI, INFY.NS", label: "Symbol",
+      onAdd: (v, input) => {
+        const s = v.toUpperCase();
+        if (!NT.SYMBOL || !NT.SYMBOL.test(s)) return fail(msg, "Use a Yahoo Finance symbol, like AAPL or ^NSEI.", input);
+        if (syms.includes(s)) return fail(msg, `${s} is already on the list.`, input);
+        if (syms.length >= LIMIT.symbols) return fail(msg, `That's the limit of ${LIMIT.symbols} symbols.`, input);
+        save("stocks.symbols", [...syms, s], { focus: "sym:input", clear: ["sym:input"] });
+        announce(`Added ${s}.`);
+      },
+    });
+    const tape = toggle(NT.get("stocks.tape") !== false, "tape", (v) => save("stocks.tape", v, false));
+    p.append(
+      group("Ticker tape", [row({ label: "Scrolling ticker", hint: "Your watchlist runs along the bottom edge. Hover to pause.", control: tape })]),
+      group("Quick add", [row({ label: "Market", control: mSel }), quick]),
+      group("Watchlist", [list, form, msg], { meta: `${syms.length} / ${LIMIT.symbols}`, note: "Quotes from Yahoo Finance, delayed. Not advice." }),
     );
   }
 
@@ -1133,7 +1474,11 @@
     };
     const oneOf = (list) => (v) => (list.includes(v) ? v : undefined);
     fix(o.profile, "name", (v) => clean(v));
-    fix(o.appearance, "theme", oneOf(["system", "light", "dark", "ultra"]));
+    fix(o.appearance, "theme", oneOf(["system", "light", "dark", "ultra", ...Object.keys(THEMES)]));
+    fix(o.appearance, "accent", (v) => (v === "" || HEX.test(v) ? String(v).toLowerCase() : undefined));
+    fix(o.profile, "country", (v) => (v === "" || own(COUNTRIES, v) ? v : undefined));
+    fix(o.news, "local", (v) => (typeof v === "boolean" ? v : undefined));
+    fix(o.stocks, "tape", (v) => (typeof v === "boolean" ? v : undefined));
     fix(o.appearance, "motion", oneOf(["full", "reduced"]));
     fix(o.search, "engine", (v) => (own(ENGINES, v) ? v : undefined));
     fix(o.search, "custom", (v) => engineUrl(v) || "");
@@ -1155,6 +1500,15 @@
     fix(o.news, "categories", cleanCats);
     fix(o.news, "perCategory", (v) => (Number.isInteger(v) && v >= 1 && v <= 50 ? v : undefined));
     fix(o.news, "tab", (v) => (typeof v === "string" ? v.slice(0, 32) : undefined));
+    fix(o.profile, "loadout", (v) => (v === "" || own(LOADOUTS, v) ? v : undefined));
+    fix(o.search, "ai", (v) => (v === "off" || own(AIS, v) ? v : undefined));
+    fix(o.focus, "work", (v) => (Number.isInteger(v) && v >= 1 && v <= 240 ? v : undefined));
+    fix(o.focus, "rest", (v) => (Number.isInteger(v) && v >= 1 && v <= 60 ? v : undefined));
+    fix(o.focus, "block", () => undefined);   // re-enabling the blocker needs a fresh permission click
+    fix(o.focus, "blockMode", oneOf(["focus", "always"]));
+    fix(o.focus, "sites", (v) => (Array.isArray(v) ? [...new Set(v.map((x) => NT.toDomain && NT.toDomain(x)).filter(Boolean))].slice(0, LIMIT.block) : undefined));
+    fix(o.pinterest, "boards", (v) => (Array.isArray(v) ? v.map((b) => isObj(b) && NT.pinFeed && NT.pinFeed(b.url)).filter(Boolean).slice(0, LIMIT.boards).map((f) => ({ name: clean(f.name), url: f.page })) : undefined));
+    fix(o.stocks, "symbols", (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string" && NT.SYMBOL && NT.SYMBOL.test(x)))].slice(0, LIMIT.symbols) : undefined));
     return o;
   }
 
@@ -1320,19 +1674,7 @@
     nav = h("div", "st-nav");
     nav.setAttribute("role", "tablist");
     nav.setAttribute("aria-label", "Settings sections");
-    tabs = SECTIONS.map((s, i) => {
-      const b = h("button", "st-tab");
-      b.type = "button";
-      b.id = "st-tab-" + s.id;
-      b.setAttribute("role", "tab");
-      b.setAttribute("aria-controls", "st-body");
-      const n = h("span", "st-n", NT.pad(i + 1));
-      n.setAttribute("aria-hidden", "true");
-      b.append(n, h("span", null, s.tab));
-      b.addEventListener("click", () => select(i));
-      return b;
-    });
-    nav.append(...tabs);
+    makeTabs();
     nav.addEventListener("keydown", (e) => {
       const i = tabs.indexOf(document.activeElement);
       if (i < 0) return;
@@ -1354,6 +1696,27 @@
     drawer.append(head, navWrap, body, live);
     drawer.addEventListener("keydown", onKey);
     root.append(overlay, drawer);
+  }
+
+  /* (Re)build the tab strip from the tabs that are visible now, keeping the open one if it still is. */
+  function makeTabs() {
+    const keep = VIS[current] && VIS[current].id;
+    VIS = visible();
+    current = Math.max(0, VIS.findIndex((x) => x.id === keep));
+    tabs = VIS.map((sec, i) => {
+      const b = h("button", "st-tab");
+      b.type = "button";
+      b.id = "st-tab-" + sec.id;
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-controls", "st-body");
+      const n = h("span", "st-n", NT.pad(i + 1));
+      n.setAttribute("aria-hidden", "true");
+      b.append(n, h("span", null, sec.tab));
+      b.addEventListener("click", () => select(i));
+      return b;
+    });
+    nav.replaceChildren(...tabs);
+    nav.style.setProperty("--rows", String(Math.ceil(tabs.length / 4)));
   }
 
   function syncTabs() {
@@ -1379,7 +1742,7 @@
      opts: { enter, focus: key | [keys], clear: [keys] | "all", fresh } */
   function renderPanel(opts = {}) {
     if (!body) return;
-    const sec = SECTIONS[current];
+    const sec = VIS[current];
     const act = document.activeElement;
     const inBody = !!act && body.contains(act);
     const keys = [].concat(opts.focus || [], inBody && act.dataset && act.dataset.fk ? [act.dataset.fk] : []);
@@ -1396,7 +1759,7 @@
     const intro = h("header", "st-intro");
     const title = h("h3", "st-h", sec.title);
     title.tabIndex = -1;
-    intro.append(h("span", "mono label st-idx", `${NT.pad(current + 1)} / ${NT.pad(SECTIONS.length)}`), title, h("p", "st-desc", sec.desc));
+    intro.append(h("span", "mono label st-idx", `${NT.pad(current + 1)} / ${NT.pad(VIS.length)}`), title, h("p", "st-desc", sec.desc));
     panel.append(intro);
     try { sec.render(panel, opts); }
     catch (e) { console.error("settings", e); panel.append(h("p", "st-note", "This section couldn't be shown.")); }
@@ -1436,8 +1799,10 @@
   }
 
   function open(section) {
+    if (!isOpen) makeTabs();
     if (typeof section === "string") {
-      const i = SECTIONS.findIndex((s) => s.id === section);
+      const id = ALIAS[section] || section;
+      const i = VIS.findIndex((x) => x.id === id);
       if (i >= 0 && i !== current) {
         current = i;
         if (isOpen) { syncTabs(); renderPanel({ enter: true }); }
@@ -1494,8 +1859,14 @@
   });
 
   /* settings changed elsewhere (other modules, import): redraw the open section */
-  NT.on("settings", () => {
-    if (writing || !isOpen) return;
+  NT.on("settings", ({ path }) => {
+    if (!isOpen) return;
+    if (NT.touches(path, "sections")) {
+      const before = VIS.map((x) => x.id).join();
+      makeTabs();
+      if (VIS.map((x) => x.id).join() !== before) { syncTabs(); if (writing) renderPanel(); }
+    }
+    if (writing) return;
     renderPanel();
   });
 

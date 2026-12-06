@@ -17,9 +17,31 @@
   /* ───────── theme ───────── */
   NT.on("settings", ({ path }) => {
     if (NT.touches(path, "appearance") && window.NT_applyTheme) {
-      window.NT_applyTheme(NT.get("appearance.theme"), NT.get("appearance.motion"));
+      window.NT_applyTheme(NT.get("appearance.theme"), NT.get("appearance.motion"), NT.get("appearance.accent"));
     }
   });
+
+  /* ───────── layout: what the home screen shows ───────── */
+  const BRIEF_KEY = { Outside: "outside", Headline: "headline", Focus: "focus", Markets: "markets", Pinterest: "pinterest", Sites: "sites", GitHub: "github", Systems: "systems" };
+  function applyLayout() {
+    const L = NT.get("layout") || {};
+    const html = document.documentElement;
+    html.toggleAttribute("data-no-greeting", L.greeting === false);
+    html.toggleAttribute("data-no-date", L.date === false);
+    const m = L.meters || {};
+    let n = 0;
+    for (const k of ["day", "week", "year"]) {
+      const node = $("m-" + k).closest(".meter");
+      node.hidden = m[k] === false;
+      if (!node.hidden) n++;
+    }
+    document.querySelector(".meters").dataset.n = String(n);
+    const b = L.brief || {};
+    const lines = Object.values(BRIEF_KEY).filter((k) => b[k] !== false).length;
+    $("brief-card").classList.toggle("no-lines", lines === 0);
+  }
+  applyLayout();
+  NT.on("settings", ({ path }) => { if (NT.touches(path, "layout")) { applyLayout(); briefSig = ""; briefSoon(); } });
 
   /* ───────── clock, greeting, meters ───────── */
   function greeting(h) {
@@ -64,84 +86,165 @@
     if (NT.touches(path, "appearance") || NT.touches(path, "profile")) { tick(true); briefSoon(); }
   });
 
-  /* ───────── pins: a quiet quick-launch row ───────── */
+  /* ───────── pins: quick-launch tiles, a page at a time ─────────
+     Names always show. More than one page: swipe sideways (trackpad), scroll the wheel over
+     the tiles, or use the arrows and dots. Keys 1–9 open the first nine. */
   const pinBox = $("pins");
-  let editing = false, dragFrom = -1, formOpen = false;
+  const PIN_MAX = 96;
+  let editing = false, dragFrom = -1, formOpen = false, page = 0, perPage = 8, wheelLock = 0;
   const getPins = () => (NT.get("pins") || []).filter((p) => p && NT.safeUrl(p.url));
-  const savePins = (next) => NT.set("pins", next.slice(0, 24));
+  const savePins = (next) => NT.set("pins", next.slice(0, PIN_MAX));
+  const HUES = [12, 32, 145, 175, 205, 230, 262, 292, 330];
   function pinIcon(p) {
-    const ico = el("span", "ico", (p.label || "?").trim().charAt(0).toUpperCase() || "?");
-    const img = NT.favicon(p.url);
-    if (img) img.onload = () => { if (img.naturalWidth > 1) ico.replaceChildren(img); };
+    const ch = (p.label || "?").trim().charAt(0).toUpperCase() || "?";
+    const ico = el("span", "ico", ch);
+    let h = 0;
+    for (const c of NT.hostOf(p.url)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    ico.classList.add("hue-" + (h % HUES.length));
+    const img = NT.favicon(p.url, 64);
+    if (img) img.onload = () => { if (img.naturalWidth > 1) { ico.replaceChildren(img); ico.classList.add("has-img"); } };
     return ico;
   }
   function pinForm() {
     const f = el("form", "pin-form");
     const label = el("input", "input");
-    label.placeholder = "Label"; label.maxLength = 40; label.required = true; label.setAttribute("aria-label", "Pin label");
+    label.placeholder = "Name"; label.maxLength = 40; label.setAttribute("aria-label", "Site name");
     const url = el("input", "input url");
-    url.placeholder = "https://…"; url.maxLength = 2048; url.required = true; url.setAttribute("aria-label", "Pin address");
+    url.placeholder = "example.com"; url.maxLength = 2048; url.required = true; url.setAttribute("aria-label", "Site address");
     const add = el("button", "btn", "Add");
     add.type = "submit";
-    f.append(label, url, add);
+    f.append(url, label, add);
     url.addEventListener("input", () => url.setCustomValidity(""));
     f.addEventListener("submit", (e) => {
       e.preventDefault();
       let raw = url.value.trim();
       if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) raw = (/^(localhost|127\.0\.0\.1)/i.test(raw) ? "http://" : "https://") + raw;
       const safe = NT.safeUrl(raw);
-      const name = label.value.trim().slice(0, 40);
-      if (!safe || !name) { url.setCustomValidity("Enter an http(s) address"); url.reportValidity(); return; }
+      if (!safe) { url.setCustomValidity("Enter an http(s) address"); url.reportValidity(); return; }
+      const host = NT.hostOf(safe).split(".");
+      const guess = (host.length > 1 ? host[host.length - 2] : host[0]) || "Site";
+      const name = (label.value.trim() || guess.charAt(0).toUpperCase() + guess.slice(1)).slice(0, 40);
+      const pins = getPins();
+      if (pins.length >= PIN_MAX) { url.setCustomValidity(`That's the limit of ${PIN_MAX} sites.`); url.reportValidity(); return; }
       formOpen = true;
-      savePins([...getPins(), { label: name, url: safe }]);
-      setTimeout(() => { const l = pinBox.querySelector(".pin-form .input"); if (l) l.focus(); }, 0);
+      page = Math.floor(pins.length / perPage);
+      savePins([...pins, { label: name, url: safe }]);
+      setTimeout(() => { const u = pinBox.querySelector(".pin-form .url"); if (u) u.focus(); }, 0);
     });
     return f;
   }
+  function tile(p, i) {
+    const item = editing ? el("span", "pin") : NT.link(p.url, "pin");
+    item.style.setProperty("--i", i % perPage);
+    item.title = `${p.label} · ${NT.hostOf(p.url)}${!editing && i < 9 ? ` · key ${i + 1}` : ""}`;
+    item.append(pinIcon(p), el("span", "name", p.label));
+    if (editing) {
+      const del = el("button", "del", "×");
+      del.type = "button";
+      del.setAttribute("aria-label", "Remove " + p.label);
+      del.onclick = () => { const next = getPins(); next.splice(i, 1); savePins(next); };
+      item.append(del);
+      item.draggable = true;
+      item.addEventListener("dragstart", (e) => { dragFrom = i; item.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
+      item.addEventListener("dragend", () => item.classList.remove("dragging"));
+      item.addEventListener("dragover", (e) => { e.preventDefault(); item.classList.add("over"); });
+      item.addEventListener("dragleave", () => item.classList.remove("over"));
+      item.addEventListener("drop", (e) => {
+        e.preventDefault();
+        if (dragFrom < 0 || dragFrom === i) { dragFrom = -1; return renderPins(); }
+        const next = getPins();
+        const [m] = next.splice(dragFrom, 1);
+        next.splice(i, 0, m);
+        dragFrom = -1;
+        savePins(next);
+      });
+    } else if (i < 9) {
+      item.append(el("span", "key", String(i + 1)));
+    }
+    return item;
+  }
+  function addTile() {
+    const b = el("button", "pin pin-add");
+    b.type = "button";
+    b.title = "Add a site";
+    const ico = el("span", "ico", "+");
+    b.append(ico, el("span", "name", "Add"));
+    b.onclick = () => { editing = true; formOpen = true; renderPins(); setTimeout(() => pinBox.querySelector(".pin-form .url")?.focus(), 0); };
+    return b;
+  }
+  let track = null, dots = null, prevBtn = null, nextBtn = null;
+  function goPage(n, smooth = true) {
+    if (!track) return;
+    const pages = track.children.length;
+    page = Math.max(0, Math.min(pages - 1, n));
+    track.scrollTo({ left: page * track.clientWidth, behavior: smooth ? "smooth" : "instant" });
+    syncDots();
+  }
+  function syncDots() {
+    if (!dots) return;
+    const pages = track.children.length;
+    [...dots.children].forEach((d, j) => d.setAttribute("aria-current", String(j === page)));
+    prevBtn.disabled = page <= 0;
+    nextBtn.disabled = page >= pages - 1;
+  }
   function renderPins() {
     const pins = getPins();
+    const w = pinBox.clientWidth || pinBox.parentElement.clientWidth || 640;
+    perPage = Math.max(4, Math.min(8, Math.floor((w - 8) / 82)));
     pinBox.replaceChildren();
     pinBox.classList.toggle("editing", editing);
-    pins.forEach((p, i) => {
-      const item = editing ? el("span", "pin") : NT.link(p.url, "pin");
-      item.style.setProperty("--i", i);
-      item.title = `${p.label} · ${NT.hostOf(p.url)}`;
-      item.append(pinIcon(p), el("span", "name", p.label));
-      if (editing) {
-        const del = el("button", "del", "×");
-        del.type = "button";
-        del.setAttribute("aria-label", "Remove " + p.label);
-        del.onclick = () => { const next = getPins(); next.splice(i, 1); savePins(next); };
-        item.append(del);
-        item.draggable = true;
-        item.addEventListener("dragstart", (e) => { dragFrom = i; item.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
-        item.addEventListener("dragend", () => item.classList.remove("dragging"));
-        item.addEventListener("dragover", (e) => { e.preventDefault(); item.classList.add("over"); });
-        item.addEventListener("dragleave", () => item.classList.remove("over"));
-        item.addEventListener("drop", (e) => {
-          e.preventDefault();
-          if (dragFrom < 0 || dragFrom === i) { dragFrom = -1; return renderPins(); }
-          const next = getPins();
-          const [m] = next.splice(dragFrom, 1);
-          next.splice(i, 0, m);
-          dragFrom = -1;
-          savePins(next);
-        });
-      } else if (i < 9) {
-        item.append(el("span", "key", String(i + 1)));
-      }
-      pinBox.append(item);
-    });
-    const tool = el("button", "pin-tool", editing ? "✓" : "✎");
+    const items = pins.map(tile);
+    if (editing || !pins.length) items.push(addTile());
+    const pages = Math.max(1, Math.ceil(items.length / perPage));
+    page = Math.min(page, pages - 1);
+    track = el("div", "pins-track");
+    for (let pg = 0; pg < pages; pg++) {
+      const pe = el("div", "pins-page");
+      pe.append(...items.slice(pg * perPage, (pg + 1) * perPage));
+      track.append(pe);
+    }
+    track.addEventListener("scroll", () => {
+      const n = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+      if (n !== page) { page = n; syncDots(); }
+    }, { passive: true });
+    track.addEventListener("wheel", (e) => {
+      if (pages < 2 || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return; // sideways swipes scroll natively
+      e.preventDefault();
+      if (Date.now() < wheelLock) return;
+      wheelLock = Date.now() + 450;
+      goPage(page + (e.deltaY > 0 ? 1 : -1));
+    }, { passive: false });
+    pinBox.append(track);
+
+    const foot = el("div", "pins-foot");
+    prevBtn = el("button", "pins-arrow", "‹"); prevBtn.type = "button"; prevBtn.setAttribute("aria-label", "Previous page");
+    nextBtn = el("button", "pins-arrow", "›"); nextBtn.type = "button"; nextBtn.setAttribute("aria-label", "Next page");
+    prevBtn.onclick = () => goPage(page - 1);
+    nextBtn.onclick = () => goPage(page + 1);
+    dots = el("span", "pins-dots");
+    for (let pg = 0; pg < pages; pg++) {
+      const d = el("button", "pins-dot");
+      d.type = "button";
+      d.setAttribute("aria-label", `Page ${pg + 1} of ${pages}`);
+      d.onclick = () => goPage(pg);
+      dots.append(d);
+    }
+    const tool = el("button", "pin-tool", editing ? "Done" : "Edit");
     tool.type = "button";
-    tool.title = editing ? "Done editing pins" : "Edit pins";
-    tool.setAttribute("aria-label", tool.title);
+    tool.title = editing ? "Done editing sites" : "Add, remove or reorder sites";
     tool.setAttribute("aria-pressed", String(editing));
     tool.onclick = () => { editing = !editing; formOpen = editing; renderPins(); };
-    pinBox.append(tool);
+    if (pages > 1) foot.append(prevBtn, dots, nextBtn);
+    if (pins.length) foot.append(tool);
+    foot.classList.toggle("paged", pages > 1);
+    pinBox.append(foot);
     if (editing && formOpen) pinBox.append(pinForm());
+    requestAnimationFrame(() => goPage(page, false));
   }
   NT.on("settings", ({ path }) => { if (NT.touches(path, "pins")) renderPins(); });
+  let pinResize = 0;
+  addEventListener("resize", () => { clearTimeout(pinResize); pinResize = setTimeout(renderPins, 150); });
+  NT.pinsEditing = () => editing;
   renderPins();
 
   /* ───────── sheets + dock ───────── */
@@ -192,11 +295,12 @@
   });
 
   /* ───────── keys ───────── */
-  const SHEET_KEYS = { w: "weather", n: "news", g: "github", s: "status" };
+  const SHEET_KEYS = { w: "weather", n: "news", g: "github", s: "status", f: "focus", p: "pinterest", m: "stocks" };
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && openId && !settingsOpen()) { e.preventDefault(); closeSheet(); return; }
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing() || settingsOpen()) return;
     if (e.key === "Escape" && editing) { editing = false; renderPins(); return; }
+    if (document.querySelector(".tour[open]")) return;
     const k = e.key.toLowerCase();
     if (SHEET_KEYS[k]) { e.preventDefault(); openId === SHEET_KEYS[k] ? closeSheet() : openSheet(SHEET_KEYS[k]); return; }
     const n = Number(e.key);
@@ -242,6 +346,24 @@
       lines.push(["Outside", ...segs]);
     }
 
+    const fx = on.focus && s.focus;
+    if (fx && (fx.phase === "work" || fx.phase === "rest")) {
+      const m = Math.max(1, Math.ceil(fx.left / 60e3));
+      lines.push(["Focus", { b: fx.paused ? "Paused" : `${m} min left` }, fx.phase === "rest" ? " in your break." : " in this session."]);
+    } else if (fx && fx.n) lines.push(["Focus", { b: plural(fx.n, "session") }, " done today."]);
+
+    const st = on.stocks && s.stocks;
+    if (st && st.rows && st.rows.length) {
+      lines.push(["Markets", ...st.rows.flatMap((r, i) => {
+        const seg = r.pct == null ? `${r.name}` : `${r.name} ${r.pct >= 0 ? "+" : "−"}${Math.abs(r.pct).toFixed(2)}%`;
+        const sep = i ? " · " : "";
+        return [sep, r.pct != null && r.pct <= -2 ? { bad: seg } : { b: seg }];
+      })]);
+    }
+
+    const pn = on.pinterest && s.pinterest;
+    if (pn && pn.thumbs && pn.thumbs.length) lines.push(["Pinterest", { imgs: pn.thumbs }]);
+
     const head = on.news && s.news && s.news.heads && s.news.heads.find((h) => h && h.title);
     if (head) lines.push(["Headline", { a: head.title, href: head.url }, head.source ? ` — ${head.source}` : ""]);
 
@@ -278,7 +400,8 @@
   function briefSoon() { clearTimeout(briefTimer); briefTimer = setTimeout(renderBrief, 350); }
   function renderBrief() {
     if (!NT.get("sections.brief")) return;
-    const lines = compose();
+    const want = NT.get("layout.brief") || {};
+    const lines = compose().filter(([k]) => want[BRIEF_KEY[k]] !== false);
     const sig = JSON.stringify(lines);
     if (sig === briefSig) return;
     briefSig = sig;
@@ -304,6 +427,17 @@
         else if (sg.b) { n = el("strong"); words(sg.b, n); }
         else if (sg.warn) { n = el("span", "warn"); words(sg.warn, n); }
         else if (sg.bad) { n = el("span", "bad"); words(sg.bad, n); }
+        else if (sg.imgs) {
+          n = el("span", "brief-thumbs");
+          for (const t of sg.imgs) {
+            const a = NT.link(t.url, "brief-thumb");
+            if (!/^https:\/\/i\.pinimg\.com\//.test(t.src)) continue;
+            const img = new Image();
+            img.alt = ""; img.decoding = "async"; img.referrerPolicy = "no-referrer"; img.src = t.src;
+            a.append(img);
+            n.append(a);
+          }
+        }
         if (n) body.append(n);
       });
       p.append(body);

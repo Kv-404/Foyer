@@ -268,3 +268,15 @@
 @media (prefers-reduced-motion: reduce) {
   .search-bar::before { background: color-mix(in oklab, var(--ink) 45%, transparent); }
 }
+
+/* ───────── Ask AI chip (search.js) ───────── */
+.search-ai {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 10px 0 8px; margin-right: 6px; border-radius: 999px;
+  font-size: 11.5px; color: var(--muted); border: 1px solid var(--line);
+  transition: background .2s, color .2s, border-color .2s;
+}
+.search-ai svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.search-ai:hover { color: var(--ink); background: var(--fill); }
+.search-ai[aria-pressed="true"] { color: var(--base); background: var(--ink); border-color: var(--ink); }
+.search[data-ask="true"] .search-input::placeholder { color: var(--ink); opacity: .55; }

@@ -22,14 +22,21 @@
 
 ## What it does
 
-Foyer replaces the new tab page. Everything fits on one screen, with no scrolling. The page stays quiet and only shows colour when something needs you: a site is down, a service is degraded, or rain is on the way.
+Foyer replaces the new tab page. It starts small: on first run a short tour asks who it's for (Simple, Student, Developer, Designer or Trader), which panels to show and which sites to add. Developer panels such as GitHub and status pages stay off unless you pick them. Everything fits on one screen, with no scrolling. The page stays quiet and only shows colour when something needs you: a site is down, a service is degraded, or rain is on the way.
 
 | Part | What you get |
 |---|---|
 | **Brief** | Up to five short lines: the weather outside, one headline, whether your sites are up, open PRs and issues, and any service that is having trouble. Lines with nothing to say are left out. |
 | **Search** | Brave, Google, DuckDuckGo, Bing, Kagi, Startpage, Perplexity or your own URL. Live suggestions, pin matches and URL detection. `:3000` opens `localhost:3000`. |
 | **Bookmarks** | Your browser's bookmarks bar across the top. Folders open as small menus, and anything that does not fit goes into a `»` menu. |
-| **Pins** | A short row of site icons. Open them with keys `1`–`9`, drag to reorder, edit in place. |
+| **Your sites** | Tiles with names, as many as you like. More than one page? Swipe, scroll or use the dots. Keys `1`–`9` open the first nine; drag to reorder. |
+| **Ask AI** | `Shift`+`Enter` (or the Ask AI chip) opens Claude, ChatGPT, Perplexity, Grok or Copilot with your question filled in, signed in with your own account. Foyer holds no keys. |
+| **Focus** | A Pomodoro timer and a site blocker. Blocked sites open a quiet Foyer page while you focus, or always. |
+| **Pinterest** | Your public boards as a mood board, read from Pinterest's RSS. No login. |
+| **Markets** | A stock watchlist: any Yahoo Finance symbol, with a sparkline, and an optional ticker tape along the bottom edge. Presets for India, the US, Europe, Japan, crypto and more. |
+| **Local news** | Pick your country and a Local tab appears with Google News for it (plus The Hindu and Indian Express for India). |
+| **Themes** | Light, Dark, Ultra dark, or Paper, Rose, Solarized, Midnight, Nord and Forest, with any accent colour. |
+| **Your layout** | Turn off anything: the greeting, the date, each meter, each line of the brief, the bookmarks bar. The page closes up around what's left. |
 | **Weather** | Now, the next 12 hours, 7 days, air quality, UV, wind, humidity, sunrise, sunset and visibility. The source is always named. |
 | **News** | World, India, Markets (India · US · Global), Tech, Security and Dev. Read them merged or one category at a time. Add any RSS or Atom feed. |
 | **Status lights** | Thin marks on the screen edges. Your own sites on the left; cloud services and running local dev servers on the right. Green, yellow or red, with details on hover. |
@@ -122,8 +129,10 @@ If news or status does not load, the browser may be holding back site access. Cl
 | Key | Action |
 |---|---|
 | `/` | Focus search |
-| `1`–`9` | Open a pinned site |
+| `Shift`+`Enter` | Ask your AI instead of searching |
+| `1`–`9` | Open one of your first nine sites |
 | `W` `N` `G` `S` | Weather, News, GitHub, Status |
+| `F` `P` `M` | Focus, Pinterest, Markets |
 | `,` | Settings |
 | `Esc` | Close a panel or menu |
 
@@ -148,7 +157,11 @@ newtab.html
   ├─ markets.js    Sensex, Nifty and friends (Yahoo Finance), above Markets news
   ├─ monitors.js   your sites · status pages · localhost · GitHub
   ├─ bookmarks.js  the browser's bookmarks bar (read only)
-  └─ app.js        clock · pins · brief · dock and panels
+  ├─ timer.js      focus timer · site blocker (rules live in background.js)
+  ├─ pinterest.js  public boards via RSS
+  ├─ watchlist.js  stock watchlist (Yahoo Finance)
+  ├─ app.js        clock · site tiles · brief · dock and panels
+  └─ tour.js       first-run setup
 ```
 
 ## Project layout
@@ -168,6 +181,12 @@ js/markets.js      Indian index strip on the Markets tab
 js/monitors.js     site status, services, localhost, GitHub
 js/bookmarks.js    bookmarks strip
 js/settings.js     settings drawer
+js/timer.js        focus timer and site-blocker settings sync
+js/background.js   service worker: welcome page on install, toolbar icon, blocker rules
+js/blocked.js      the page a blocked site opens (blocked.html)
+js/pinterest.js    Pinterest mood board
+js/watchlist.js    stock watchlist
+js/tour.js         first-run tour and loadouts
 css/               styles, one file per part
 fonts/             Geist and Geist Mono (SIL Open Font License)
 docs/screenshots/  images for this README

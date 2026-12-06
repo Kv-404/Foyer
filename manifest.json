@@ -2,12 +2,17 @@
   "manifest_version": 3,
   "name": "Foyer – Private New Tab & Start Page",
   "short_name": "Foyer",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "description": "Private new tab start page: daily brief, weather, news, site status and local dev servers on one calm screen. No tracking.",
   "homepage_url": "https://foyer.kv404.dev",
   "minimum_chrome_version": "116",
   "chrome_url_overrides": { "newtab": "newtab.html" },
-  "permissions": ["bookmarks", "favicon", "geolocation"],
+  "action": {
+    "default_title": "Open Foyer",
+    "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+  },
+  "background": { "service_worker": "js/background.js", "type": "module" },
+  "permissions": ["bookmarks", "favicon", "geolocation", "storage", "alarms", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [
     "https://api.open-meteo.com/*",
     "https://air-quality-api.open-meteo.com/*",
@@ -58,7 +63,10 @@
   "optional_host_permissions": ["https://*/*"],
   "externally_connectable": { "ids": [] },
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types foyer-inert"
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://i.pinimg.com; font-src 'self'; connect-src https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types foyer-inert"
   },
+  "web_accessible_resources": [
+    { "resources": ["blocked.html"], "matches": ["<all_urls>"] }
+  ],
   "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
 }

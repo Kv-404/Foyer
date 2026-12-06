@@ -1,0 +1,151 @@
+/* Foyer — Pinterest sheet, watchlist sheet, brief thumbnails and the first-run tour. Base tokens only. */
+
+/* ───────── Pinterest ───────── */
+.pn-head, .wl .mkt-head { display: flex; align-items: center; gap: 12px; margin: 0 34px 14px 0; }
+.pn-meta { flex: 1; font-size: 11px; color: var(--subtle); }
+.pn-grid { columns: 5 160px; column-gap: 12px; }
+.pn-pin { position: relative; display: block; margin: 0 0 12px; border-radius: 14px; overflow: hidden; break-inside: avoid; background: var(--fill); }
+.pn-pin img { display: block; width: 100%; height: auto; transition: transform .6s var(--ease); }
+.pn-pin:hover img { transform: scale(1.03); }
+.pn-cap {
+  position: absolute; inset: auto 0 0; padding: 18px 10px 8px; font-size: 11.5px; line-height: 1.3; color: #fff;
+  background: linear-gradient(transparent, rgb(0 0 0 / .6)); opacity: 0; transition: opacity .25s;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.pn-pin:hover .pn-cap { opacity: 1; }
+.brief-thumbs { display: inline-flex; gap: 6px; vertical-align: middle; }
+.brief-thumb { display: block; width: 34px; height: 34px; border-radius: 8px; overflow: hidden; background: var(--fill); border: 0 !important; }
+.brief-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .4s var(--ease); }
+.brief-thumb:hover img { transform: scale(1.08); }
+
+/* ───────── watchlist (reuses the .mkt-* tiles from news.css) ───────── */
+.wl .mkt-head { justify-content: space-between; }
+.wl-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.wl-grid .mkt-i + .mkt-i { border-left: 0; }
+.wl-grid .mkt-a { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+
+/* ───────── tour (tour.js): a centered card over the page ───────── */
+.tour {
+  width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 48px);
+  padding: 0; border: 1px solid var(--line); border-radius: 1.5rem;
+  background: var(--card); color: var(--ink); box-shadow: var(--shadow-lg);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.tour:not([open]) { display: none; }
+.tour::backdrop { background: var(--overlay); backdrop-filter: blur(10px); }
+.tour[open] { animation: tour-in .5s var(--ease) both; }
+@keyframes tour-in { from { opacity: 0; transform: translateY(16px) scale(.98); } }
+.tour-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px 0; }
+.tour-steps { display: flex; gap: 5px; }
+.tour-steps i { width: 18px; height: 3px; border-radius: 3px; background: var(--line-strong); transition: background .3s, width .3s var(--ease); }
+.tour-steps i.on { background: var(--ink); width: 28px; }
+.tour-skip { font-size: 12.5px; color: var(--muted); }
+.tour-skip:hover { color: var(--ink); }
+.tour-body { padding: 18px 24px 8px; overflow: auto; scrollbar-width: thin; animation: rise .45s var(--ease) both; }
+.tour-body h2 { margin: 0 0 6px; font-size: 26px; font-weight: 500; letter-spacing: -0.02em; }
+.tour-body > p { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.tour-body h3 { margin: 20px 0 8px; font-size: 11px; font-family: var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 400; }
+.tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 24px 20px; }
+.tour-foot .btn { border-radius: 999px; padding: 0 22px; }
+.tour-name { width: 100%; height: 46px; font-size: 16px; }
+.tour-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.tour-card {
+  text-align: left; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line);
+  display: grid; gap: 4px; transition: border-color .2s, background .2s, transform .3s var(--ease);
+}
+.tour-card:hover { background: var(--fill); }
+.tour-card[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.tour-card b { font-weight: 500; font-size: 14.5px; }
+.tour-card span { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.tour-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; }
+.tour-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.tour-toggle small { display: block; color: var(--subtle); font-size: 11.5px; margin-top: 2px; }
+.tour-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tour-chip {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 9px;
+  border-radius: 999px; border: 1px solid var(--line); font-size: 12.5px; color: var(--muted);
+  transition: background .2s, color .2s, border-color .2s;
+}
+.tour-chip img { width: 14px; height: 14px; }
+.tour-chip:hover { color: var(--ink); background: var(--fill); }
+.tour-chip[aria-pressed="true"] { color: var(--base); background: var(--ink); border-color: var(--ink); }
+.tour-add { display: flex; gap: 6px; margin-top: 10px; }
+.tour-add .input { flex: 1; height: 34px; border-radius: 999px; font-size: 13px; }
+.tour-add .btn { height: 34px; border-radius: 999px; font-size: 13px; }
+.tour-msg { font-size: 12px; color: var(--bad); margin: 6px 0 0; min-height: 1em; }
+.tour-tips { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.tour-tips li { display: flex; gap: 12px; align-items: baseline; font-size: 14px; color: var(--muted); }
+.tour-tips kbd { font-family: var(--mono); font-size: 11px; min-width: 22px; text-align: center; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--ink); }
+@media (max-width: 600px) { .tour-toggles { grid-template-columns: 1fr; } }
+
+/* ───────── accent (theme.js sets --accent / --on-accent and html[data-accent]) ─────────
+   Without an accent the page stays monochrome: these rules only apply when one is picked. */
+:root[data-accent] .btn:not(.ghost):not(.danger),
+:root[data-accent] .switch[aria-checked="true"],
+:root[data-accent] .dock-btn[aria-expanded="true"],
+:root[data-accent] .search-ai[aria-pressed="true"],
+:root[data-accent] .text-btn[aria-pressed="true"],
+:root[data-accent] .tour-chip[aria-pressed="true"],
+:root[data-accent] .st-pre.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+:root[data-accent] .pins-dot[aria-current="true"] { background: var(--accent); }
+:root[data-accent] .fx-ring .fg { stroke: var(--accent); }
+:root[data-accent] .tour-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+:root[data-accent] .tour-steps i.on { background: var(--accent); }
+:root[data-accent] .spark { color: var(--accent); }
+:root[data-accent] .meter b { background: var(--accent); }
+:root[data-accent] .input:focus { border-color: var(--accent); }
+:root[data-accent] .search-input { caret-color: var(--accent); }
+:root[data-accent] ::selection { background: var(--accent); color: var(--on-accent); }
+
+/* ───────── theme + accent pickers (settings.js) ───────── */
+.st-themes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 12px 14px; }
+.st-theme { display: grid; gap: 6px; justify-items: center; padding: 6px 4px 8px; border-radius: 12px; font-size: 11.5px; color: var(--muted); transition: background .2s, color .2s; }
+.st-theme:hover { background: var(--fill); color: var(--ink); }
+.st-theme i { display: block; width: 100%; height: 34px; border-radius: 9px; border: 1px solid var(--line); background: var(--sw-base); position: relative; overflow: hidden; }
+.st-theme i::before { content: ""; position: absolute; left: 8px; top: 9px; width: 45%; height: 4px; border-radius: 2px; background: var(--sw-ink); box-shadow: 0 8px 0 -0.5px var(--sw-ink); opacity: .8; }
+.st-theme i::after { content: ""; position: absolute; right: 8px; bottom: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--sw-acc); }
+.st-theme[aria-checked="true"] { color: var(--ink); }
+.st-theme[aria-checked="true"] i { box-shadow: 0 0 0 2px var(--base), 0 0 0 4px var(--accent, var(--ink)); }
+.st-accents { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.st-acc { width: 24px; height: 24px; border-radius: 50%; background: var(--sw-acc); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .1); transition: transform .2s var(--ease); }
+.st-acc:hover { transform: scale(1.1); }
+.st-acc[aria-checked="true"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--sw-acc); }
+.st-acc.auto { background: conic-gradient(from 0deg, #059669, #2563eb, #7c3aed, #db2777, #ea580c, #ca8a04, #059669); }
+.st-acc-pick { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.st-acc-pick::-webkit-color-swatch-wrapper { padding: 0; }
+.st-acc-pick::-webkit-color-swatch { border: 1px dashed var(--line-strong); border-radius: 50%; }
+
+/* ───────── layout toggles (app.js sets these on <html>) ───────── */
+:root[data-no-greeting] .greet,
+:root[data-no-date] #stamp { visibility: hidden; }
+:root[data-no-greeting] .greet { display: none; }
+.meters:empty, .meters[data-n="0"] { display: none; }
+.meters[data-n="1"] { grid-template-columns: 1fr; }
+.meters[data-n="2"] { grid-template-columns: repeat(2, 1fr); }
+.meter[hidden] { display: none; }
+.brief.no-lines .brief-head, .brief.no-lines .brief-body { display: none; }
+.brief.no-lines .meters { margin-top: 0; }
+.brief.no-lines:has(.meters[data-n="0"]) { display: none; }
+
+/* ───────── ticker tape (watchlist.js) ───────── */
+.tape {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 18; height: 30px;
+  border-top: 1px solid var(--line); background: var(--glass); backdrop-filter: saturate(180%) blur(20px);
+  overflow: hidden; font-size: 12px;
+  mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+}
+:root[data-tape] .dock { margin-bottom: calc(clamp(14px, 3vh, 28px) + 30px); }
+:root[data-tape] .sheet-layer { padding-bottom: 114px; }
+.tp-track { display: flex; width: max-content; height: 100%; animation: tape var(--dur, 60s) linear infinite; }
+.tape:hover .tp-track, .tape:focus-within .tp-track { animation-play-state: paused; }
+@keyframes tape { to { transform: translateX(-50%); } }
+.tp-run { display: flex; align-items: center; }
+.tp-i { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 18px; border-right: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tp-i b { font-weight: 500; color: var(--ink); }
+.tp-p { color: var(--muted); }
+.tp-c { font-weight: 500; }
+.tp-i[data-dir="up"] .tp-c { color: var(--live); }
+.tp-i[data-dir="down"] .tp-c { color: var(--bad); }
+.tp-i:hover b { text-decoration: underline; }
+:root[data-motion="reduced"] .tp-track { animation: none !important; overflow-x: auto; }
+.tour-hint { margin: 6px 0 0; font-size: 12px; color: var(--subtle); }

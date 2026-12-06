@@ -74,7 +74,7 @@
 }
 .st-nav::before {
   content: ""; position: absolute; top: 3px; left: 3px;
-  width: calc((100% - 6px) / 4); height: calc((100% - 6px) / 2);
+  width: calc((100% - 6px) / 4); height: calc((100% - 6px) / var(--rows, 3));
   border-radius: 11px; background: var(--st-raised); box-shadow: var(--st-lift);
   transform: translate(calc(var(--c, 0) * 100%), calc(var(--r, 0) * 100%));
   transition: transform .55s var(--ease);
@@ -86,6 +86,10 @@
 .st-nav[data-i="5"] { --c: 1; --r: 1; }
 .st-nav[data-i="6"] { --c: 2; --r: 1; }
 .st-nav[data-i="7"] { --c: 3; --r: 1; }
+.st-nav[data-i="8"] { --r: 2; }
+.st-nav[data-i="9"] { --c: 1; --r: 2; }
+.st-nav[data-i="10"] { --c: 2; --r: 2; }
+.st-nav[data-i="11"] { --c: 3; --r: 2; }
 .st-tab {
   position: relative; z-index: 1;
   height: 34px; min-width: 0; padding: 0 6px;
@@ -171,7 +175,7 @@ label.st-row-label { cursor: pointer; }
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
   padding: 2px; border-radius: 10px; background: var(--st-track);
 }
-.st-seg[data-n="3"] { --n: 3; } .st-seg[data-n="4"] { --n: 4; }
+.st-seg[data-n="3"] { --n: 3; } .st-seg[data-n="4"] { --n: 4; } .st-seg[data-n="5"] { --n: 5; }
 .st-seg::before {
   content: ""; position: absolute; top: 2px; bottom: 2px; left: 2px;
   width: calc((100% - 4px) / var(--n));
@@ -180,7 +184,7 @@ label.st-row-label { cursor: pointer; }
   transition: transform .45s var(--ease);
 }
 .st-seg[data-i="1"] { --i: 1; }
-.st-seg[data-i="2"] { --i: 2; } .st-seg[data-i="3"] { --i: 3; }
+.st-seg[data-i="2"] { --i: 2; } .st-seg[data-i="3"] { --i: 3; } .st-seg[data-i="4"] { --i: 4; }
 .st-seg-btn {
   position: relative; z-index: 1;
   height: 28px; padding: 0 12px; border-radius: 8px;
@@ -383,3 +387,12 @@ label.st-row-label { cursor: pointer; }
 }
 .st-key-link:hover { color: var(--ink); }
 .st-inuse:empty { display: none; }
+
+/* v2: quick-add buttons, number inputs, the AI select */
+.st-presets { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 14px; }
+.st-pre { height: 30px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; }
+.st-pre.on { background: var(--ink); color: var(--base); border-color: var(--ink); }
+.st-num { width: 84px; text-align: right; }
+.st-select { width: 190px; margin-left: auto; text-overflow: ellipsis; }
+.st-seg-wrap { width: 100%; }
+.st-warn .st-row-label { color: var(--warn); }

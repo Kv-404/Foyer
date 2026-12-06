@@ -26,7 +26,11 @@
   const G = {
     search: () => NT.svg("0 0 24 24", [["circle", { cx: 11, cy: 11, r: 6.5 }], ["path", { d: "m20 20-4.2-4.2" }]]),
     go: () => NT.svg("0 0 24 24", [["path", { d: "M7 17 17 7" }], ["path", { d: "M8.5 7H17v8.5" }]]),
+    ai: () => NT.svg("0 0 24 24", [["path", { d: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" }], ["path", { d: "M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" }]]),
   };
+  const AIS = typeof NT_AI === "object" && NT_AI ? NT_AI : {};
+  const aiOf = () => { const k = NT.get("search.ai"); return k !== "off" && has(AIS, k) ? AIS[k] : null; };
+  let askMode = false;   // the AI chip is on: Enter asks the assistant instead of searching
 
   /* ───────── engine ───────── */
   function validCustom(t) {
@@ -257,7 +261,12 @@
   const kEnter = NT.el("kbd", "search-kbd is-enter", "\u21b5");
   hint.append(kSlash, kEnter);
 
-  bar.append(engineEl, input, hint);
+  const aiBtn = NT.el("button", "search-ai");
+  aiBtn.type = "button";
+  aiBtn.append(G.ai(), NT.el("span", null, "Ask AI"));
+  aiBtn.addEventListener("click", () => { askMode = !askMode; applyEngine(); input.focus(); refresh(); });
+
+  bar.append(engineEl, input, aiBtn, hint);
   shell.append(glow, bar);
 
   const panel = NT.el("div", "search-panel");
@@ -311,8 +320,14 @@
     clearTimeout(timer);
     engineName.textContent = engine.name;
     engineEl.title = `Searching with ${engine.name}. Change it in Settings.`;
-    input.placeholder = `Search with ${engine.name} or type a URL`;
-    input.setAttribute("aria-label", `Search with ${engine.name} or enter address`);
+    const ai = aiOf();
+    if (!ai) askMode = false;
+    aiBtn.hidden = !ai;
+    aiBtn.setAttribute("aria-pressed", String(askMode));
+    aiBtn.title = ai ? (askMode ? `Asking ${ai.name}. Click to search again.` : `Ask ${ai.name} instead (Shift+Enter)`) : "";
+    root.dataset.ask = String(askMode);
+    input.placeholder = askMode && ai ? `Ask ${ai.name} anything` : `Search with ${engine.name} or type a URL`;
+    input.setAttribute("aria-label", askMode && ai ? `Ask ${ai.name}` : `Search with ${engine.name} or enter address`);
     const img = engine.home ? NT.favicon(engine.home, 32) : null;
     engineIco.replaceChildren(G.search());
     if (img) {
@@ -342,10 +357,16 @@
       const url = searchUrl(q);
       if (url) out.push({ key: "search", kind: "search", url, ico: G.search(), parts: [txt("search-dim", `Search ${engine.name} for `), txt("search-em", `\u201c${q}\u201d`)] });
     };
+    const ai = aiOf();
+    const askRow = () => {
+      const url = ai ? fill(ai.url, q) : null;
+      if (url) out.push({ key: "ask", kind: "ask", url, ico: G.ai(), tag: askMode ? null : "\u21e7\u21b5", parts: [txt("search-dim", `Ask ${ai.name} `), txt("search-em", `\u201c${q}\u201d`)] });
+    };
+    if (askMode && ai) { askRow(); return out; }
     if (c.kind === "url") {
       out.push({ key: "go", kind: "go", url: c.url, ico: G.go(), parts: [txt("search-dim", "Go to "), txt("search-em", c.display)] });
       if (c.ambiguous) searchRow();
-    } else searchRow();
+    } else { searchRow(); askRow(); }
 
     for (const p of matchPins(q)) {
       if (out.some((r) => r.url === p.url)) continue;
@@ -522,10 +543,13 @@
         if (!open) { refresh(); return; }
         move(e.key === "ArrowDown" ? 1 : -1);
         return;
-      case "Enter":
+      case "Enter": {
         e.preventDefault();
+        const ai = aiOf(), q = input.value.trim();
+        if (e.shiftKey && ai && q) { const url = fill(ai.url, q); if (url) go(url, e.metaKey || e.ctrlKey); return; }
         activate(active, e.metaKey || e.ctrlKey);
         return;
+      }
       case "Tab": {
         const r = open && rows[active];
         if (!e.shiftKey && r && r.kind === "sugg") { e.preventDefault(); accept(r.text); }

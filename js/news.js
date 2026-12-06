@@ -46,6 +46,7 @@
     if (window.trustedTypes && trustedTypes.createPolicy) inert = trustedTypes.createPolicy("foyer-inert", { createHTML: (s) => s });
   } catch (e) { console.error("news: Trusted Types policy 'foyer-inert' unavailable", e); }
   const parse = (s, type) => parser.parseFromString(inert ? inert.createHTML(s) : s, type);
+  NT.parseXML = (s) => parse(s, "application/xml"); // shared with pinterest.js (same inert rules)
   const EMOJI = /(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)(?:\u200D(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F?))*[\u{1F3FB}-\u{1F3FF}\uFE0F\u20E3]*/gu;
   // control, zero-width and bidi-override characters (no direction spoofing in titles)
   const CTRL = /[\u0000-\u001f\u007f-\u009f\u200B-\u200F\u202A-\u202E\u2028\u2029\u2060-\u2069\uFEFF]/g;
@@ -294,10 +295,20 @@
   const fkey = (f) => `news.${f.type}.${f.url}`;
   const sigOf = (cat) => cat.feeds.map(fkey).join("|");
   const perCat = () => Math.min(40, Math.max(3, Math.round(+NT.get("news.perCategory") || 20)));
+  /* "Local": the user's country (Settings → General), first in the list. Built here, not saved. */
+  function localCat() {
+    const code = NT.get("profile.country");
+    const C = typeof NT_COUNTRIES === "object" && code && Object.prototype.hasOwnProperty.call(NT_COUNTRIES, code) ? NT_COUNTRIES[code] : null;
+    if (!C || NT.get("news.local") === false) return null;
+    return { id: "local", label: C.name, on: true, feeds: [{ name: "Google News", url: "https://news.google.com/rss?" + C.gn, type: "rss" }, ...(C.feeds || [])] };
+  }
   function readCats() {
     const raw = NT.get("news.categories");
     const seen = new Set();
-    return (Array.isArray(raw) ? raw : []).filter((c) => c && typeof c === "object" && c.on !== false).map((c, i) => {
+    const local = localCat();
+    // a saved category for the same country (the old built-in "India") gives way to Local
+    const same = (c) => local && c && (String(c.id).toLowerCase() === local.label.toLowerCase() || String(c.label).toLowerCase() === local.label.toLowerCase());
+    return [...(local ? [local] : []), ...(Array.isArray(raw) ? raw : []).filter((c) => !same(c))].filter((c) => c && typeof c === "object" && c.on !== false).map((c, i) => {
       let key = "c:" + ((typeof c.id === "string" && c.id.slice(0, 40)) || i);
       while (seen.has(key)) key += "~";
       seen.add(key);
@@ -970,6 +981,7 @@
     reportSoon();
   }
   function onSettings({ path, value }) {
+    if (path === "profile.country") path = "news.local"; // the Local tab follows the country
     if (!root || !NT.touches(path, "news")) return;
     if (path === "news.tab") {
       if (selfSet) return;

@@ -236,50 +236,71 @@ a.chip.up:hover { transform: translateY(-1px); }
 .weather-mini { flex: none; text-align: right; border-radius: var(--radius-sm); padding: 6px 8px; margin: 0 -8px -6px 0; transition: background .2s; }
 .weather-mini:hover { background: var(--fill); }
 
-/* ───────── pins: small icons; label floats above on hover ───────── */
-.pins { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
+/* ───────── pins: tiles with names, a page at a time ───────── */
+.pins { width: 100%; display: grid; justify-items: center; gap: 6px; }
+.pins-track {
+  width: 100%; display: flex; overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
+}
+.pins-track::-webkit-scrollbar { display: none; }
+.pins-page { flex: 0 0 100%; scroll-snap-align: start; display: flex; justify-content: center; gap: 6px; padding: 4px 0 2px; }
 .pin {
   position: relative;
-  display: inline-grid; place-items: center;
-  width: 34px; height: 34px; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+  width: 76px; padding: 8px 4px 6px; border-radius: 14px;
   color: var(--muted);
   transition: background .25s var(--ease), transform .4s var(--ease), opacity .3s;
   animation: rise .7s var(--ease) both; animation-delay: calc(250ms + var(--i, 0) * 30ms);
 }
-a.pin:hover, a.pin:focus-visible { background: var(--fill); transform: translateY(-2px); }
+a.pin:hover, a.pin:focus-visible, .pin-add:hover { background: var(--fill); transform: translateY(-2px); }
 .pin .ico {
-  width: 20px; height: 20px; border-radius: 50%;
+  width: 44px; height: 44px; border-radius: 13px;
   display: grid; place-items: center;
-  font-size: 10px; font-weight: 600; color: var(--muted); background: var(--fill); overflow: hidden;
+  font-size: 17px; font-weight: 600; color: #fff; overflow: hidden;
+  background: hsl(var(--h, 220) 55% 52%);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .06), inset 0 0 0 1px rgb(0 0 0 / .04);
 }
-.pin .ico img { width: 16px; height: 16px; filter: grayscale(1); opacity: .9; transition: filter .3s, opacity .3s; }
-.pin:hover .ico img, .pin:focus-visible .ico img { filter: none; opacity: 1; }
-.pin .ico:has(img) { background: transparent; }
+.pin .ico.has-img { background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
+.pin .ico img { width: 24px; height: 24px; }
+.pin .ico.hue-0 { --h: 12; } .pin .ico.hue-1 { --h: 32; } .pin .ico.hue-2 { --h: 145; }
+.pin .ico.hue-3 { --h: 175; } .pin .ico.hue-4 { --h: 205; } .pin .ico.hue-5 { --h: 230; }
+.pin .ico.hue-6 { --h: 262; } .pin .ico.hue-7 { --h: 292; } .pin .ico.hue-8 { --h: 330; }
+.pin-add .ico { background: transparent; color: var(--muted); border: 1.5px dashed var(--line-strong); box-shadow: none; font-weight: 400; font-size: 22px; }
 .pin .name {
-  position: absolute; bottom: calc(100% + 6px); left: 50%;
-  transform: translate(-50%, 4px);
-  padding: 4px 8px; border-radius: 6px;
-  background: var(--ink); color: var(--base);
-  font-size: 11px; font-weight: 500; white-space: nowrap;
-  opacity: 0; pointer-events: none;
-  transition: opacity .2s, transform .3s var(--ease);
+  max-width: 100%; font-size: 11.5px; line-height: 1.2; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: color .2s;
 }
-.pin:hover .name, .pin:focus-visible .name { opacity: 1; transform: translate(-50%, 0); }
-.pin .key { display: none; }
-.pins.editing .pin { cursor: grab; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.pin:hover .name, .pin:focus-visible .name { color: var(--ink); }
+.pin .key {
+  position: absolute; top: 4px; right: 8px;
+  font-family: var(--mono); font-size: 9.5px; color: var(--subtle); opacity: 0; transition: opacity .2s;
+}
+.pin:hover .key, .pin:focus-visible .key { opacity: 1; }
+.pins.editing .pin:not(.pin-add) { cursor: grab; box-shadow: inset 0 0 0 1px var(--line-strong); }
 .pins.editing .pin.dragging { opacity: .35; }
 .pins.editing .pin.over { box-shadow: inset 0 0 0 1px var(--live); }
 .pin .del {
-  position: absolute; top: -3px; right: -3px;
-  width: 15px; height: 15px; border-radius: 50%;
-  background: var(--fill-strong); color: var(--ink); font-size: 10px; line-height: 1;
-  display: grid; place-items: center; opacity: .85;
+  position: absolute; top: 2px; right: 8px;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--fill-strong); color: var(--ink); font-size: 11px; line-height: 1;
+  display: grid; place-items: center; opacity: .9;
 }
 .pin .del:hover { background: var(--bad); color: #fff; opacity: 1; }
-.pin-tool { width: 34px; height: 34px; border-radius: 50%; color: var(--muted); display: inline-grid; place-items: center; font-size: 12px; opacity: .7; transition: background .2s, color .2s, opacity .2s; }
-.pins:hover .pin-tool, .pin-tool[aria-pressed="true"] { opacity: 1; }
+.pins-foot { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 22px; }
+.pins-arrow { width: 22px; height: 22px; border-radius: 50%; color: var(--muted); font-size: 15px; line-height: 1; display: grid; place-items: center; transition: background .2s, color .2s, opacity .2s; }
+.pins-arrow:hover:not(:disabled) { background: var(--fill); color: var(--ink); }
+.pins-arrow:disabled { opacity: .3; cursor: default; }
+.pins-dots { display: flex; gap: 6px; }
+.pins-dot { width: 6px; height: 6px; padding: 0; border-radius: 999px; background: var(--line-strong); transition: width .3s var(--ease), background .2s; }
+.pins-dot[aria-current="true"] { width: 16px; background: var(--ink); }
+.pin-tool {
+  font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--subtle); padding: 3px 9px; border-radius: 999px; opacity: 0; transition: background .2s, color .2s, opacity .2s;
+}
+.pins:hover .pin-tool, .pin-tool:focus-visible, .pin-tool[aria-pressed="true"] { opacity: 1; }
 .pin-tool:hover, .pin-tool[aria-pressed="true"] { background: var(--fill); color: var(--ink); }
-.pin-form { display: flex; gap: 6px; width: 100%; justify-content: center; margin-top: 6px; animation: rise .4s var(--ease) both; }
+.pin-form { display: flex; gap: 6px; width: 100%; justify-content: center; margin-top: 2px; animation: rise .4s var(--ease) both; }
 .pin-form .input { height: 30px; width: 130px; border-radius: 999px; font-size: 12.5px; padding: 0 12px; }
 .pin-form .input.url { width: 200px; }
 .pin-form .btn { height: 30px; border-radius: 999px; font-size: 12.5px; padding: 0 14px; }
