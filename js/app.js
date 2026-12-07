@@ -62,6 +62,7 @@
   }
   let lastMin = -1;
   function tick(forceAll) {
+    if (document.hidden && !forceAll) return;
     const d = new Date();
     const h = d.getHours(), m = d.getMinutes();
     const h12 = NT.get("appearance.hour12");
@@ -82,16 +83,19 @@
   }
   tick(true);
   setInterval(tick, 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(true); });
   NT.on("settings", ({ path }) => {
     if (NT.touches(path, "appearance") || NT.touches(path, "profile")) { tick(true); briefSoon(); }
   });
 
   /* ───────── pins: quick-launch tiles, a page at a time ─────────
      Names always show. More than one page: swipe sideways (trackpad), scroll the wheel over
-     the tiles, or use the arrows and dots. Keys 1–9 open the first nine. */
+     the tiles, or use the arrows and dots. Up to seven a page: keys 1–7 open the tiles on the
+     page you're on; 8 and 9 (or ← and →) turn the page. */
   const pinBox = $("pins");
   const PIN_MAX = 96;
-  let editing = false, dragFrom = -1, formOpen = false, page = 0, perPage = 8, wheelLock = 0;
+  let editing = false, dragFrom = -1, formOpen = false, page = 0, perPage = 7, wheelLock = 0;
+  const PAGE_MAX = 7; // keys 1–7 open, 8 and 9 turn the page
   const getPins = () => (NT.get("pins") || []).filter((p) => p && NT.safeUrl(p.url));
   const savePins = (next) => NT.set("pins", next.slice(0, PIN_MAX));
   const HUES = [12, 32, 145, 175, 205, 230, 262, 292, 330];
@@ -135,14 +139,21 @@
   }
   function tile(p, i) {
     const item = editing ? el("span", "pin") : NT.link(p.url, "pin");
+    item.dataset.k = p.url;
     item.style.setProperty("--i", i % perPage);
-    item.title = `${p.label} · ${NT.hostOf(p.url)}${!editing && i < 9 ? ` · key ${i + 1}` : ""}`;
+    item.title = `${p.label} · ${NT.hostOf(p.url)}${editing ? "" : ` · key ${(i % perPage) + 1}`}`;
     item.append(pinIcon(p), el("span", "name", p.label));
     if (editing) {
       const del = el("button", "del", "×");
       del.type = "button";
       del.setAttribute("aria-label", "Remove " + p.label);
-      del.onclick = () => { const next = getPins(); next.splice(i, 1); savePins(next); };
+      del.onclick = () => {
+        if (del.disabled) return;
+        const out = () => { const next = getPins(); const at = next.findIndex((x) => x.url === p.url); if (at >= 0) { next.splice(at, 1); savePins(next); } };
+        if (NT.calm()) return out();
+        del.disabled = true;
+        item.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.86)" }], { duration: 160, easing: "ease-in", fill: "forwards" }).finished.then(out, out);
+      };
       item.append(del);
       item.draggable = true;
       item.addEventListener("dragstart", (e) => { dragFrom = i; item.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
@@ -158,13 +169,14 @@
         dragFrom = -1;
         savePins(next);
       });
-    } else if (i < 9) {
-      item.append(el("span", "key", String(i + 1)));
+    } else {
+      item.append(el("span", "key", String((i % perPage) + 1)));
     }
     return item;
   }
   function addTile() {
     const b = el("button", "pin pin-add");
+    b.dataset.k = "+add";
     b.type = "button";
     b.title = "Add a site";
     const ico = el("span", "ico", "+");
@@ -177,7 +189,7 @@
     if (!track) return;
     const pages = track.children.length;
     page = Math.max(0, Math.min(pages - 1, n));
-    track.scrollTo({ left: page * track.clientWidth, behavior: smooth ? "smooth" : "instant" });
+    track.scrollTo({ left: page * track.clientWidth, behavior: smooth && !NT.calm() ? "smooth" : "instant" });
     syncDots();
   }
   function syncDots() {
@@ -187,10 +199,45 @@
     prevBtn.disabled = page <= 0;
     nextBtn.disabled = page >= pages - 1;
   }
+  /* Smooth changes (add, remove, reorder, edit on/off): tiles glide from where they were to where
+     they are now, new ones fade in, and the row's height eases to fit (FLIP). Quick and subtle. */
+  const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const calm = NT.calm;
+  let drawn = false;
   function renderPins() {
+    if (!drawn || calm() || !pinBox.isConnected || !pinBox.offsetParent) { drawPins(); drawn = true; return; }
+    pinBox.classList.add("settled"); // the page-load entrance plays once, never on later changes
+    const view = pinBox.getBoundingClientRect();
+    const seen = (r) => r.right > view.left && r.left < view.right;
+    const before = new Map();
+    pinBox.querySelectorAll(".pin[data-k]").forEach((n) => { const r = n.getBoundingClientRect(); if (seen(r) && !before.has(n.dataset.k)) before.set(n.dataset.k, r); });
+    const h0 = pinBox.offsetHeight;
+    drawPins();
+    requestAnimationFrame(() => {
+      const h1 = pinBox.offsetHeight;
+      if (Math.abs(h1 - h0) > 2) {
+        pinBox.style.overflow = "hidden";
+        pinBox.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 260, easing: EASE_OUT }).finished.finally(() => { pinBox.style.overflow = ""; });
+      }
+      pinBox.querySelectorAll(".pin[data-k]").forEach((n) => {
+        const r = n.getBoundingClientRect();
+        if (!seen(r)) return;
+        const o = before.get(n.dataset.k);
+        if (o) {
+          const dx = o.left - r.left, dy = o.top - r.top;
+          if (Math.abs(dx) > 1 || Math.abs(dy) > 1) n.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 260, easing: EASE_OUT });
+        } else {
+          n.animate([{ opacity: 0, transform: "scale(.86)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: EASE_OUT });
+        }
+      });
+      const form = pinBox.querySelector(".pin-form");
+      if (form && h1 > h0 + 2) form.animate([{ opacity: 0, transform: "translateY(-4px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: EASE_OUT });
+    });
+  }
+  function drawPins() {
     const pins = getPins();
     const w = pinBox.clientWidth || pinBox.parentElement.clientWidth || 640;
-    perPage = Math.max(4, Math.min(8, Math.floor((w - 8) / 82)));
+    perPage = Math.max(4, Math.min(PAGE_MAX, Math.floor((w - 8) / 82)));
     pinBox.replaceChildren();
     pinBox.classList.toggle("editing", editing);
     const items = pins.map(tile);
@@ -219,6 +266,8 @@
     const foot = el("div", "pins-foot");
     prevBtn = el("button", "pins-arrow", "‹"); prevBtn.type = "button"; prevBtn.setAttribute("aria-label", "Previous page");
     nextBtn = el("button", "pins-arrow", "›"); nextBtn.type = "button"; nextBtn.setAttribute("aria-label", "Next page");
+    prevBtn.title = "Previous page · key 8"; prevBtn.setAttribute("aria-keyshortcuts", "8 ArrowLeft");
+    nextBtn.title = "Next page · key 9"; nextBtn.setAttribute("aria-keyshortcuts", "9 ArrowRight");
     prevBtn.onclick = () => goPage(page - 1);
     nextBtn.onclick = () => goPage(page + 1);
     dots = el("span", "pins-dots");
@@ -234,7 +283,7 @@
     tool.title = editing ? "Done editing sites" : "Add, remove or reorder sites";
     tool.setAttribute("aria-pressed", String(editing));
     tool.onclick = () => { editing = !editing; formOpen = editing; renderPins(); };
-    if (pages > 1) foot.append(prevBtn, dots, nextBtn);
+    if (pages > 1) foot.append(el("kbd", "pins-kbd", "8"), prevBtn, dots, nextBtn, el("kbd", "pins-kbd", "9"));
     if (pins.length) foot.append(tool);
     foot.classList.toggle("paged", pages > 1);
     pinBox.append(foot);
@@ -303,9 +352,14 @@
     if (document.querySelector(".tour[open]")) return;
     const k = e.key.toLowerCase();
     if (SHEET_KEYS[k]) { e.preventDefault(); openId === SHEET_KEYS[k] ? closeSheet() : openSheet(SHEET_KEYS[k]); return; }
+    if (openId || editing || !NT.get("sections.pins")) return;
+    // 8 / ← previous page, 9 / → next page; 1–7 open a tile on the page you're on
+    const multi = track && track.children.length >= 2;
+    if (e.key === "8" || (e.key === "ArrowLeft" && multi)) { e.preventDefault(); goPage(page - 1); return; }
+    if (e.key === "9" || (e.key === "ArrowRight" && multi)) { e.preventDefault(); goPage(page + 1); return; }
     const n = Number(e.key);
-    if (!openId && !editing && n >= 1 && n <= 9 && NT.get("sections.pins")) {
-      const p = getPins()[n - 1];
+    if (n >= 1 && n <= perPage) {
+      const p = getPins()[page * perPage + n - 1];
       if (p) location.assign(NT.safeUrl(p.url));
     }
   });
@@ -402,8 +456,15 @@
     if (!NT.get("sections.brief")) return;
     const want = NT.get("layout.brief") || {};
     const lines = compose().filter(([k]) => want[BRIEF_KEY[k]] !== false);
-    const sig = JSON.stringify(lines);
-    if (sig === briefSig) return;
+    // Markets numbers change every live tick: keep them out of the signature and patch the text in place
+    const mk = lines.find((l) => l[0] === "Markets");
+    const sig = JSON.stringify(lines.map((l) => (l === mk ? ["Markets", ((NT.state.stocks || {}).rows || []).map((r) => r.name), l.slice(1).map((sg) => (typeof sg === "string" ? sg : Object.keys(sg)[0]))] : l)));
+    if (sig === briefSig) {
+      const nodes = briefBox.querySelectorAll("[data-mk]");
+      const segs = mk ? mk.slice(1).filter((sg) => typeof sg !== "string") : [];
+      if (nodes.length === segs.length) nodes.forEach((n, i) => { const t = segs[i].b != null ? segs[i].b : segs[i].bad; if (n.textContent !== t) n.textContent = t; });
+      return;
+    }
     briefSig = sig;
     const animate = !briefAnimated && lines.length >= 2;
     let wi = 0;
@@ -438,6 +499,7 @@
             n.append(a);
           }
         }
+        if (n && k === "Markets") n.dataset.mk = "1";
         if (n) body.append(n);
       });
       p.append(body);

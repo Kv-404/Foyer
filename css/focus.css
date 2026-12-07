@@ -12,7 +12,7 @@
 .fx-mid { display: grid; justify-items: center; gap: 4px; }
 .fx-time { font-size: 52px; font-weight: 300; letter-spacing: -0.03em; line-height: 1; }
 .fx-phase { font-size: 10.5px; }
-.fx[data-phase="done"] .fx-phase { color: var(--live); }
+.fx[data-phase="done"] .fx-phase { color: var(--live-ink); }
 .fx-lens { display: flex; gap: 6px; }
 .fx-actions { display: flex; gap: 8px; }
 .fx-actions .btn { border-radius: 999px; padding: 0 20px; }
@@ -33,6 +33,7 @@ body.blocked-page { overflow: auto; }
 .blocked { margin: auto; max-width: 440px; padding: 40px 24px; display: grid; gap: 12px; text-align: center; justify-items: center; }
 .blocked h1 { margin: 6px 0 0; font-size: 56px; font-weight: 500; letter-spacing: -0.04em; }
 .blocked p { margin: 0; color: var(--muted); font-size: 15px; }
+.blocked-url { overflow-wrap: anywhere; font-size: 13px; }
 .blocked-time { font-size: 13px !important; color: var(--ink) !important; }
 .blocked-actions { display: flex; gap: 8px; margin-top: 12px; }
 .fx-blabel[data-live="true"] { color: var(--bad); font-weight: 500; }

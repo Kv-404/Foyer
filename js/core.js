@@ -16,6 +16,10 @@
     },
     set(k, v) { try { localStorage.setItem(PREFIX + k, JSON.stringify(v)); } catch (e) { console.warn("store", k, e); } },
     del(k) { try { localStorage.removeItem(PREFIX + k); } catch {} },
+    /* drop cached entries "c.<prefix>*" except "c.<keep>" (stale keys left by changed inputs) */
+    prune(prefix, keep) {
+      Object.keys(localStorage).filter((k) => k.startsWith(PREFIX + "c." + prefix) && k !== PREFIX + "c." + keep).forEach((k) => localStorage.removeItem(k));
+    },
     /* remove every cached response (keys "nt.c.*") */
     clearCache() {
       Object.keys(localStorage).filter((k) => k.startsWith(PREFIX + "c.")).forEach((k) => localStorage.removeItem(k));
@@ -151,6 +155,16 @@
   };
   NT.isLocal = (u) => { try { return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(u).hostname); } catch { return false; } };
 
+  // Loopback, LAN, link-local and .local hosts: a public host must not redirect us onto these.
+  NT.isPrivateHost = (u) => {
+    try {
+      const h = new URL(u).hostname.toLowerCase();
+      return NT.isLocal(u) || h === "[::1]" || h.endsWith(".local") || h.endsWith(".localhost") ||
+        /^(10|127)\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^\[(fe80|fc|fd)/i.test(h);
+    } catch { return false; }
+  };
+  NT.calm = () => document.documentElement.dataset.motion === "reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   /* ───────── network ───────── */
   NT.force = false; // true during a manual refresh: bypass caches
   /* Read a body as UTF-8, aborting as soon as it passes maxBytes (a missing or lying
@@ -192,7 +206,7 @@
     const where = safe.split(/[?#]/)[0]; // errors never carry query strings (coordinates, search words)
     // A remote host must not bounce us onto this machine: we hold host access to localhost,
     // so a redirect there would let a feed read local dev servers.
-    if (r.redirected && !NT.isLocal(safe) && NT.isLocal(r.url)) { if (r.body) r.body.cancel().catch(() => {}); throw new Error("blocked redirect " + where); }
+    if (r.redirected && !NT.isPrivateHost(safe) && NT.isPrivateHost(r.url)) { if (r.body) r.body.cancel().catch(() => {}); throw new Error("blocked redirect " + where); }
     if (!r.ok) { if (r.body) r.body.cancel().catch(() => {}); throw new Error(`${r.status} ${where}`); }
     const len = Number(r.headers.get("content-length") || 0);
     if (len > maxBytes) { if (r.body) r.body.cancel().catch(() => {}); throw new Error("response too large"); }
@@ -279,6 +293,63 @@
   NT.country = () => {
     const c = NT.get("profile.country");
     return c && typeof NT_COUNTRIES === "object" && Object.prototype.hasOwnProperty.call(NT_COUNTRIES, c) ? c : "";
+  };
+
+  /* ───────── rubber pill ─────────
+     The pill behind the chosen tab or chip. On a change it stretches over the old and new choice,
+     lets go of the old side, and lands on the new one with a small squash. One motion for every
+     switcher: news tabs, region chips, Pinterest boards, settings. `ink` is absolutely placed in
+     its track; positions are the items' offsetLeft/offsetWidth. */
+  NT.rubber = (ink, track) => {
+    const DILATE = 190, HANDOFF = 150, LAND = 300, RELAX = 160, SQUASH = 3;
+    const calm = NT.calm;
+    const outQuart = (t) => 1 - Math.pow(1 - t, 4);
+    const outCubic = (t) => 1 - Math.pow(1 - t, 3);
+    const e = { l: 0, r: 0 }, anims = {};
+    let handoff = 0, gen = 0, placed = false, target = null;
+    ink.style.transition = "none";
+    const paint = () => { ink.style.transform = `translateX(${e.l}px)`; ink.style.width = Math.max(0, e.r - e.l) + "px"; };
+    const stop = (k) => { if (anims[k]) { cancelAnimationFrame(anims[k]); anims[k] = 0; } };
+    const busy = () => !!(anims.l || anims.r || handoff);
+    function tween(k, to, ms, ease, done) {
+      stop(k);
+      const from = e[k], t0 = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - t0) / ms);
+        e[k] = from + (to - from) * ease(t);
+        paint();
+        if (t < 1) anims[k] = requestAnimationFrame(step); else { anims[k] = 0; if (done) done(); }
+      };
+      anims[k] = requestAnimationFrame(step);
+    }
+    const halt = () => { clearTimeout(handoff); handoff = 0; gen++; stop("l"); stop("r"); };
+    function land(b) {
+      handoff = 0;
+      const my = ++gen;
+      const dir = Math.sign((b.l + b.r) / 2 - (e.l + e.r) / 2) || 1;
+      const [lead, leadTo, trail, trailTo] = dir > 0 ? ["r", b.r, "l", b.l] : ["l", b.l, "r", b.r];
+      tween(lead, leadTo, LAND, outCubic);
+      tween(trail, trailTo + dir * SQUASH, LAND, outCubic, () => { if (gen === my) tween(trail, trailTo, RELAX, outCubic); });
+    }
+    function to(n, instant) {
+      target = n || null;
+      if (!n || !n.offsetWidth) { ink.hidden = !n; placed = false; halt(); return; } // not laid out yet: placed when it is
+      ink.hidden = false;
+      const b = { l: n.offsetLeft, r: n.offsetLeft + n.offsetWidth };
+      if (instant || !placed || calm()) { halt(); e.l = b.l; e.r = b.r; paint(); placed = true; return; }
+      if (!busy() && Math.abs(b.l - e.l) < 1 && Math.abs(b.r - e.r) < 1) return;
+      halt();
+      const my = gen;
+      tween("l", Math.min(e.l, b.l), DILATE, outQuart);
+      tween("r", Math.max(e.r, b.r), DILATE, outQuart);
+      handoff = setTimeout(() => { if (gen === my) land(b); }, HANDOFF);
+    }
+    const fit = () => { if (!busy()) to(target, true); };
+    if (track && window.ResizeObserver) {
+      const ro = new ResizeObserver(() => { if (!track.isConnected) { ro.disconnect(); return; } fit(); });
+      ro.observe(track);
+    }
+    return { to, fit, busy };
   };
 
   /* ───────── modules ───────── */

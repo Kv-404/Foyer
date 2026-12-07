@@ -10,12 +10,15 @@ Everything it runs ships inside the extension.
 | `chrome_url_overrides.newtab` | Foyer is the new-tab page. |
 | `bookmarks` | Read-only: shows your bookmarks bar in the top strip. Foyer never creates, changes or deletes bookmarks, and `javascript:` bookmarklets are not shown. |
 | `favicon` | Site icons come from the browser's own favicon cache (`/_favicon/`). Nothing is fetched for them. |
+| `storage`, `alarms` | Share the focus timer and block list between tabs and the background worker, and end a focus session on time. |
+| `declarativeNetRequestWithHostAccess` | The focus blocker. It acts only on sites you added to the block list and granted access to. |
 | `geolocation` | Weather in "Automatic" mode. Coordinates are rounded to 2 decimals (about 1 km) before use. |
+| `history` (optional) | Asked for only when you turn on "Suggest from your history" in Settings → Search. Matched on this device while you type. Never sent or stored. Turning the setting off gives the permission back. |
 | Fixed `host_permissions` | The weather, search-suggestion, news, market-data, GitHub and status hosts used by the defaults, plus `localhost` / `127.0.0.1` for the dev-server check. |
 | `optional_host_permissions: https://*/*` | Granted one host at a time, only when you add a feed, project or status page and click Add (or Allow after an import). Never granted up front. |
 
-Foyer does **not** ask for `tabs`, `history`, `bookmarks`, `cookies`, `storage`, `<all_urls>` or any content scripts.
-It cannot see or change the pages you visit.
+Foyer does **not** ask for `tabs`, `cookies`, `webRequest`, `<all_urls>` or any content scripts.
+It cannot see or change the pages you visit. It reads your history only if you turn on history suggestions, and only on this device.
 
 `externally_connectable` is set to `{ "ids": [] }`: no other extension and no web page can message Foyer.
 There are no `web_accessible_resources`, so web pages cannot load, frame or fingerprint Foyer's files.
@@ -65,10 +68,14 @@ Every request reveals your IP address and browser to the host it goes to. Beyond
 | Who | What they receive |
 | --- | --- |
 | Open-Meteo | Rounded coordinates (2 decimals) and units, for the forecast and air quality. City names you search for in Settings. |
-| BigDataCloud | Rounded coordinates, to name the place. If no browser location is available, nothing but the request itself (it guesses from your IP). |
+| BigDataCloud | Rounded coordinates, to name the place. If location is denied or unavailable, the request has no coordinates and the service estimates an approximate place from your IP. |
 | Your search engine | Text you type in the search box, only if suggestions are on. Anything that looks like a URL, an address or an e-mail is never sent. Searches you run go to the engine you picked. |
 | News sites, Hacker News, Lobsters, dev.to | A plain request for the feed. |
-| Yahoo Finance | A plain request for six Indian index prices, only while the Markets news tab is on screen. |
+| Yahoo Finance | The symbols on your watchlist, for prices (every 15 s while they are on screen and the tab is visible, otherwise every 10 min for the brief). Text you type in company search. |
+| Pinterest | A request for each public board you added, and its image server for the pictures. |
+| Google News | Your chosen country and language, in the feed address. |
+| Your history | Nothing. It is matched on this device only. |
+| Ask AI | Nothing from Foyer. It opens the AI site you picked with your question in the address; that site gets it. |
 | GitHub API | Your GitHub username, to read your public events. |
 | Status pages | A request for `/api/v2/status.json`. |
 | Your projects | A request for the page, to time it and read its status code. |
@@ -82,7 +89,7 @@ All data lives in the extension's own `localStorage`. Web pages and other extens
 - Caches: weather, news and status responses, and the last automatic location (rounded coordinates and place name).
 - Uptime history for your projects (last 40 checks).
 
-No passwords, tokens or keys are stored or needed. Search queries are never stored.
+No passwords or tokens are needed; the optional weather keys you enter stay in the extension's storage. Search queries are never stored.
 Settings → Data lets you export, import, clear the cache or reset everything.
 
 ## Reporting a problem

@@ -29,20 +29,6 @@
   const API_KEY = /^[A-Za-z0-9_-]{8,64}$/;   // AccuWeather key / WAQI token (same rule as weather.js)
   const cleanKey = (v) => { const k = typeof v === "string" ? v.trim() : ""; return API_KEY.test(k) ? k : ""; };
   const FEED_TYPES = ["rss", "hn", "lobsters", "devto"];
-  const SECTION_INFO = {
-    brief: ["Daily brief", "A short written summary of your day."],
-    weather: ["Weather", "Current conditions and the forecast."],
-    pins: ["Your sites", "Tiles under the search bar. Keys 1 to 9 open the first nine."],
-    bookmarks: ["Bookmarks bar", "Your browser's bookmarks bar, in the top bar."],
-    news: ["News", "One merged feed of headlines, filterable by category."],
-    projects: ["Projects", "Status and latency of your sites."],
-    github: ["GitHub", "Open PRs and issues on your repos."],
-    localhost: ["Localhost", "Dev servers running on this machine."],
-    services: ["Services", "Status of the services you rely on."],
-    focus: ["Focus timer", "A Pomodoro timer and a site blocker (F)."],
-    pinterest: ["Pinterest", "Your public boards as a mood board (P)."],
-    stocks: ["Markets", "A stock watchlist (M)."],
-  };
 
   /* ───────── small helpers ───────── */
   const isObj = (o) => o !== null && typeof o === "object" && !Array.isArray(o);
@@ -55,7 +41,8 @@
   };
   const httpsUrl = (v) => { const u = NT.safeUrl(v); return u && u.startsWith("https://") ? u : null; };
   const sameUrl = (a, b) => { const x = NT.safeUrl(a); return !!x && x === NT.safeUrl(b); };
-  const engineUrl = (v) => { const u = httpsUrl(withScheme(v)); return u && u.includes("%s") ? u : null; };
+  // %s must sit in the path, query or fragment: never in the scheme or host (https://%s.example.com would send every search elsewhere)
+  const engineUrl = (v) => { const u = httpsUrl(withScheme(v)); const a = u && /^https:\/\/[^/?#]*/i.exec(u); return u && u.includes("%s") && a && !a[0].includes("%s") ? u : null; };
   const validPort = (n) => Number.isInteger(n) && n >= 1 && n <= 65535;
   const applyTheme = (t, m, a) => { if (typeof window.NT_applyTheme === "function") window.NT_applyTheme(t, m, a); };
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -82,21 +69,21 @@
   /* Tabs. "when" hides a tab until its panel is on, so people only see what they use. */
   const on = (k) => NT.get("sections." + k) !== false;
   const SECTIONS = [
-    { id: "home", tab: "Home", title: "Home screen", desc: "What shows on your new tab. Turn off anything you don't need.", render: renderHome },
-    { id: "look", tab: "Look", title: "Look", desc: "Colours, clock and animation.", render: renderLook },
-    { id: "search", tab: "Search", title: "Search", desc: "Where your searches go, and Ask AI.", render: renderSearch },
-    { id: "weather", tab: "Weather", title: "Weather", desc: "Location and units.", render: renderWeather, when: () => on("weather") },
-    { id: "news", tab: "News", title: "News", desc: "Local news and the topics you read. Turn off what you don't want.", render: renderNews, when: () => on("news") },
-    { id: "focus", tab: "Focus", title: "Focus", desc: "Timer lengths and the sites to block. Blocking works in every tab, even with Foyer closed.", render: renderFocus, when: () => on("focus") },
-    { id: "stocks", tab: "Markets", title: "Markets", desc: "Your watchlist and the ticker along the bottom.", render: renderStocks, when: () => on("stocks") },
-    { id: "pinterest", tab: "Pinterest", title: "Pinterest", desc: "Public boards or profiles, shown as a mood board. No login.", render: renderPinterest, when: () => on("pinterest") },
-    { id: "developer", tab: "Developer", title: "Developer", desc: "GitHub, your sites' uptime, local servers and service status.", render: (p, o) => { renderDeveloper(p, o); renderProjects(p, o); }, when: () => ["github", "projects", "services", "localhost"].some((k) => NT.get("sections." + k) === true) },
-    { id: "data", tab: "Backup", title: "Backup & privacy", desc: "Save or restore your settings, start fresh, and what leaves this browser.", render: renderData },
+    { id: "home", tab: "Home", title: "Home screen", render: renderHome },
+    { id: "look", tab: "Look", title: "Look", render: renderLook },
+    { id: "search", tab: "Search", title: "Search", render: renderSearch },
+    { id: "weather", tab: "Weather", title: "Weather", render: renderWeather, when: () => on("weather") },
+    { id: "news", tab: "News", title: "News", render: renderNews, when: () => on("news") },
+    { id: "focus", tab: "Focus", title: "Focus", desc: "Blocks sites in every tab, even when Foyer is closed.", render: renderFocus, when: () => on("focus") },
+    { id: "stocks", tab: "Markets", title: "Markets", render: renderStocks, when: () => on("stocks") },
+    { id: "pinterest", tab: "Pinterest", title: "Pinterest", desc: "Public boards only. No login.", render: renderPinterest, when: () => on("pinterest") },
+    { id: "developer", tab: "Developer", title: "Developer", render: (p, o) => { renderProjects(p, o); renderDeveloper(p, o); }, when: () => ["github", "projects", "services", "localhost"].some((k) => NT.get("sections." + k) === true) },
+    { id: "data", tab: "Backup", title: "Backup & privacy", render: renderData },
   ];
   const ALIAS = { general: "home", sections: "home", projects: "developer" };   // old names still open the right tab
   let VIS = SECTIONS;
   const visible = () => SECTIONS.filter((x) => !x.when || x.when());
-  const state = { pendingCustom: false, pendingCity: false, expanded: new Set(), needAccess: [], flash: null };
+  const state = { pendingCustom: false, pendingCity: false, expanded: new Set(), needAccess: [], flash: null, pending: null };
   let isOpen = false, current = 0, writing = 0;
   let drawer, nav, body, tabs = [];
   let cityTimer = 0, citySeq = 0, liveTimer = 0;
@@ -158,7 +145,7 @@
   const LABELABLE = new Set(["BUTTON", "INPUT", "SELECT", "TEXTAREA"]);
   /* A settings row: label (+ hint) on the left, control on the right (or below with stack).
      target = the element the label names; assoc:false keeps a button's own text as its name. */
-  function row({ label, hint, control, target = control, stack, assoc = true, cls }) {
+  function row({ label, hint, control, target = control, stack, assoc = true, cls, key }) {
     const r = h("div", "st-row" + (stack ? " st-stack" : "") + (cls ? " " + cls : ""));
     const text = h("div", "st-row-text");
     const id = uid("c");
@@ -171,6 +158,11 @@
       lab = h("span", "st-row-label", label);
       lab.id = id + "-l";
       if (assoc && target) target.setAttribute("aria-labelledby", lab.id);
+    }
+    if (key) {
+      const k = h("kbd", "st-kbd", key);   // the panel's shortcut, shown only (the label stays the name)
+      k.setAttribute("aria-hidden", "true");
+      lab.append(k);
     }
     text.append(lab);
     if (hint != null) {
@@ -201,6 +193,24 @@
     return s;
   }
 
+  /* A fold for the less-used settings: <details> + <summary>. Its open state is remembered by
+     key (default: the label), so it survives renderPanel redrawing the panel after a save.
+     opts.open forces it open (e.g. the chosen engine is inside). */
+  const moreOpen = new Map();
+  function more(label = "More options", children = [], { key, open } = {}) {
+    const k = key || label;
+    const d = h("details", "st-more");
+    d.open = !!open || moreOpen.get(k) === true;
+    const sum = h("summary", "st-more-sum");
+    sum.dataset.fk = "more:" + k;
+    sum.append(icon("chev", "st-chev"), h("span", null, label));
+    const b = h("div", "st-more-body");
+    b.append(...children.filter(Boolean));
+    d.append(sum, b);
+    d.addEventListener("toggle", () => moreOpen.set(k, d.open));
+    return d;
+  }
+
   function toggle(checked, fk, onChange, disabled) {
     const b = h("button", "switch st-switch");
     b.type = "button";
@@ -217,11 +227,13 @@
   }
 
   /* Segmented control: role=radiogroup, buttons role=radio + aria-checked, sliding ink via data-i. */
+  const segAt = new Map(); // fk → last index shown, so a redrawn control slides from where it was
   function seg({ options, value, fk, onChange }) {
     const g = h("div", "st-seg");
     g.setAttribute("role", "radiogroup");
     g.dataset.n = String(options.length);
     let cur = Math.max(0, options.findIndex((o) => o.value === value));
+    const was = segAt.get(fk);
     const btns = options.map((o, i) => {
       const b = h("button", "st-seg-btn", o.label);
       b.type = "button";
@@ -230,8 +242,9 @@
       b.addEventListener("click", () => pick(i));
       return b;
     });
-    const sync = () => {
+    let sync = () => {
       g.dataset.i = String(cur);
+      segAt.set(fk, cur);
       btns.forEach((b, j) => { b.setAttribute("aria-checked", String(j === cur)); b.tabIndex = j === cur ? 0 : -1; });
     };
     function pick(i, focus) {
@@ -247,8 +260,220 @@
       e.preventDefault();
       pick(j, true);
     });
+    const ink = h("span", "st-seg-ink");
+    ink.setAttribute("aria-hidden", "true");
+    const rub = NT.rubber(ink, g);
+    const show = () => rub.to(btns[cur]);
+    const sync0 = sync;
+    sync = () => { sync0(); show(); };
+    sync0();
+    g.append(ink, ...btns);
+    // placed once it's in the page; redrawn after a change, it starts where the pill was and travels
+    const start = was != null && was !== cur && was < options.length ? was : cur;
+    requestAnimationFrame(() => requestAnimationFrame(() => { rub.to(btns[start], true); if (start !== cur) show(); }));
+    g.set = (v) => { const i = options.findIndex((o) => o.value === v); if (i >= 0 && i !== cur) { cur = i; sync(); } };
+    return g;
+  }
+
+  /* ───────── rubber segment: the preset picker ─────────
+     A thumb that stretches across the old and new choice, then snaps onto the new one with a small
+     squash. Drag or flick it too. The active label is a copy inside the thumb, revealed by a
+     clip-path, so the text colour flips exactly at the thumb's edge. Plain JS port of the idea behind
+     React Bits' RubberSegment (no React, no motion library). Same API as seg(). */
+  const rubs = new Map(); // fk → live picker: a panel redraw reuses it, so a slide in progress carries on
+  function rubberSeg({ options, value, fk, onChange, label = "Preset" }) {
+    const sig = options.map((o) => o.value).join("|");
+    const live = rubs.get(fk);
+    if (live && live.sig === sig) { live.cb = onChange; live.el.set(value); return live.el; }
+    const self = { sig, cb: onChange, el: null };
+    rubs.set(fk, self);
+    const INSET = 3, DILATE = 190, HANDOFF = 150, LAND = 300, MOMENTUM = 400, RELAX = 160;
+    const SQUASH = 3, FLICK = 110, DEADZONE = 4, SLOP = 10, RUBBER = 0.55, GLIDE = 75;
+    const calm = () => document.documentElement.dataset.motion === "reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const outQuart = (t) => 1 - Math.pow(1 - t, 4);
+    const outCubic = (t) => 1 - Math.pow(1 - t, 3);
+    const outBack = (t) => { const c = 1.2; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+
+    const g = h("div", "st-rub");
+    g.setAttribute("role", "radiogroup");
+    g.setAttribute("aria-label", label);
+    let cur = Math.max(0, options.findIndex((o) => o.value === value));
+    const was = segAt.get(fk);
+    const btns = options.map((o, i) => {
+      const b = h("button", "st-rub-i", o.label);
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.dataset.fk = `${fk}:${i}`;
+      return b;
+    });
+    const thumb = h("div", "st-rub-thumb");
+    thumb.setAttribute("aria-hidden", "true");
+    thumb.append(...options.map((o) => h("span", "st-rub-i st-rub-copy", o.label)));
+    g.append(...btns, thumb);
+
+    /* edges of the thumb, in px from the track's inner left; every frame writes the clip-path */
+    const e = { l: 0, r: 0 };
+    let slots = [], width = 0, anims = {}, handoff = 0, gen = 0;
+    const paint = () => { thumb.style.clipPath = `inset(0 ${Math.max(0, width - e.r)}px 0 ${Math.max(0, e.l)}px round 7px)`; };
+    function measure() {
+      const box = g.getBoundingClientRect();
+      if (!box.width) return false;
+      width = box.width - INSET * 2;
+      slots = btns.map((b) => { const r = b.getBoundingClientRect(); return { l: r.left - box.left - INSET, r: r.right - box.left - INSET }; });
+      return true;
+    }
+    function stop(k) { if (anims[k]) { cancelAnimationFrame(anims[k]); anims[k] = 0; } }
+    function tween(k, to, ms, ease, done) {
+      stop(k);
+      const from = e[k], t0 = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - t0) / ms);
+        e[k] = from + (to - from) * ease(t);
+        paint();
+        if (t < 1) anims[k] = requestAnimationFrame(step); else { anims[k] = 0; if (done) done(); }
+      };
+      anims[k] = requestAnimationFrame(step);
+    }
+    function jump(i) {
+      const s = slots[i];
+      if (!s) return;
+      clearTimeout(handoff); gen++; stop("l"); stop("r");
+      e.l = s.l; e.r = s.r; paint();
+    }
+    /* lead edge reaches the slot; the trailing edge lands a few px past it, then relaxes */
+    function land(to, flick) {
+      const b = slots[to];
+      if (!b) return;
+      const my = ++gen;
+      const dir = Math.sign((b.l + b.r) / 2 - (e.l + e.r) / 2) || 1;
+      const [lead, leadTo, trail, trailTo] = dir > 0 ? ["r", b.r, "l", b.l] : ["l", b.l, "r", b.r];
+      tween(lead, leadTo, flick ? MOMENTUM : LAND, flick ? outBack : outCubic);
+      tween(trail, trailTo + dir * SQUASH, LAND, outCubic, () => { if (gen === my) tween(trail, trailTo, RELAX, outCubic); });
+    }
+    /* a tap: stretch over both slots, then hand off to the landing */
+    function travel(from, to) {
+      const a = slots[from], b = slots[to];
+      if (!a || !b) return;
+      clearTimeout(handoff); gen++;
+      if (calm()) { jump(to); return; }
+      tween("l", Math.min(a.l, b.l), DILATE, outQuart);
+      tween("r", Math.max(a.r, b.r), DILATE, outQuart);
+      handoff = setTimeout(() => land(to, false), HANDOFF);
+    }
+    const sync = () => {
+      segAt.set(fk, cur);
+      btns.forEach((b, j) => { b.setAttribute("aria-checked", String(j === cur)); b.tabIndex = j === cur ? 0 : -1; });
+    };
+    function commit(i) {
+      if (i === cur) return false;
+      cur = i;
+      sync();
+      self.cb(options[i].value);
+      return true;
+    }
+
+    /* pointer: tap a slot, or grab the thumb and drag / flick it */
+    let drag = null;
+    const localX = (ev) => ev.clientX - g.getBoundingClientRect().left - INSET;
+    const nearest = (x) => slots.reduce((best, s, i) => (Math.abs((s.l + s.r) / 2 - x) < Math.abs((slots[best].l + slots[best].r) / 2 - x) ? i : best), 0);
+    const rubber = (over, dim) => (over * dim * RUBBER) / (dim + RUBBER * Math.abs(over));
+    g.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0 || drag) return;
+      const b = ev.target.closest(".st-rub-i");
+      const slot = btns.indexOf(b);
+      if (slot < 0) return;
+      measure();
+      const x = localX(ev);
+      const onThumb = x >= e.l && x <= e.r;
+      try { g.setPointerCapture(ev.pointerId); } catch { /* old browsers */ }
+      drag = { id: ev.pointerId, x0: x, slot, onThumb, live: false, offset: 0, w: 0, hist: [[ev.timeStamp, x]] };
+      if (onThumb) { clearTimeout(handoff); gen++; stop("l"); stop("r"); }
+      else if (!calm()) b.dataset.pressed = "";
+    });
+    g.addEventListener("pointermove", (ev) => {
+      const d = drag;
+      if (!d || ev.pointerId !== d.id || !d.onThumb) return;
+      const x = localX(ev);
+      d.hist.push([ev.timeStamp, x]);
+      if (d.hist.length > 8) d.hist.shift();
+      if (!d.live) {
+        if (Math.abs(x - d.x0) < DEADZONE) return;
+        d.live = true; d.offset = x - e.l; d.w = e.r - e.l;
+        g.dataset.held = "";
+      }
+      const l = x - d.offset, maxL = width - d.w;
+      if (calm()) { const c = Math.min(maxL, Math.max(0, l)); e.l = c; e.r = c + d.w; }
+      else if (l < 0) { e.l = 0; e.r = d.w - rubber(-l, d.w); }
+      else if (l > maxL) { e.r = width; e.l = maxL + rubber(l - maxL, d.w); }
+      else { e.l = l; e.r = l + d.w; }
+      paint();
+    });
+    const end = (ev, cancel) => {
+      const d = drag;
+      if (!d || ev.pointerId !== d.id) return;
+      drag = null;
+      delete g.dataset.held;
+      btns.forEach((b) => delete b.dataset.pressed);
+      if (cancel) { if (d.live) { if (calm()) jump(cur); else land(cur, false); } return; }
+      const x = localX(ev);
+      if (!d.live) {
+        if (Math.abs(x - d.x0) <= SLOP && d.slot !== cur) { const from = cur; commit(d.slot); travel(from, d.slot); btns[d.slot].focus({ preventScroll: true }); }
+        return;
+      }
+      // where the flick would carry the thumb
+      const recent = d.hist.filter(([t]) => ev.timeStamp - t <= 100);
+      let v = 0;
+      if (recent.length > 1) { const [t0, x0] = recent[0], [t1, x1] = recent[recent.length - 1]; if (t1 - t0 >= 8) v = ((x1 - x0) / (t1 - t0)) * 1000; }
+      v = Math.max(-2000, Math.min(2000, v));
+      const k = 1 - 0.1 * Math.pow(0.05, GLIDE / 100);
+      const flick = Math.abs(v) > FLICK;
+      let to = nearest((e.l + e.r) / 2 + ((v / 1000) * k) / (1 - k));
+      if (flick && to === cur) to = Math.max(0, Math.min(slots.length - 1, to + Math.sign(v)));
+      commit(to);
+      if (calm()) jump(to); else land(to, flick);
+    };
+    g.addEventListener("pointerup", (ev) => end(ev, false));
+    /* click from a screen reader, voice control or Enter/Space: no pointer gesture came first, so pick the slot here */
+    let lastDown = 0;
+    g.addEventListener("pointerdown", () => { lastDown = performance.now(); }, true);
+    g.addEventListener("click", (ev) => {
+      if (ev.detail > 0 && performance.now() - lastDown < 1000) return; // the pointer path handled it
+      const slot = btns.indexOf(ev.target.closest(".st-rub-i"));
+      if (slot < 0 || slot === cur) return;
+      const from = cur;
+      commit(slot);
+      if (measure()) travel(from, slot);
+      btns[slot].focus({ preventScroll: true });
+    });
+    g.addEventListener("pointercancel", (ev) => end(ev, true));
+    g.addEventListener("keydown", (ev) => {
+      const j = arrowStep(ev, cur, btns.length);
+      if (j < 0) return;
+      ev.preventDefault();
+      const from = cur;
+      if (commit(j)) { measure(); travel(from, j); }
+      btns[j].focus();
+    });
+
     sync();
-    g.append(...btns);
+    /* placed once it is in the page; a redraw starts where the thumb was and travels to the choice */
+    const start = was != null && was !== cur && was < options.length ? was : cur;
+    const place = () => {
+      if (!measure()) return;
+      jump(start);
+      if (start !== cur) travel(start, cur);
+    };
+    requestAnimationFrame(() => requestAnimationFrame(place));
+    if (window.ResizeObserver) new ResizeObserver(() => { if (measure() && !anims.l && !anims.r && !drag) jump(cur); }).observe(g);
+    g.set = (v) => {
+      const i = options.findIndex((o) => o.value === v);
+      if (i < 0 || i === cur) return;
+      const from = cur;
+      cur = i;
+      sync();
+      if (measure()) travel(from, i);
+    };
+    self.el = g;
     return g;
   }
 
@@ -474,39 +699,56 @@
 
     const secs = toggle(a.seconds !== false, "seconds", (v) => save("appearance.seconds", v, false));
 
-    const lo = seg({
-      options: Object.entries(LOADOUTS).map(([value, L]) => ({ value, label: L.name })),
+    const lo = rubberSeg({
+      options: [...Object.entries(LOADOUTS).map(([value, L]) => ({ value, label: L.name })), { value: "custom", label: "Custom" }],
       value: NT.get("profile.loadout"), fk: "loadout",
       onChange: (v) => {
-        const L = LOADOUTS[v];
-        if (!L) return;
-        const next = { ...(NT.get("sections") || {}) };
-        for (const k of Object.keys(next)) next[k] = L.on.includes(k);
-        save("profile.loadout", v, false);
-        save("sections", next, false);
-        announce(`${L.name} loadout. ${L.hint}`);
+        const cur = NT.get("sections") || {};
+        let next, msg;
+        if (v === "custom") {
+          // back to your own mix, as you last left it
+          const mine = NT.get("profile.custom");
+          next = { ...cur };
+          if (isObj(mine)) for (const k of Object.keys(next)) if (typeof mine[k] === "boolean") next[k] = mine[k];
+          msg = "Custom: your own mix of panels.";
+        } else {
+          const L = LOADOUTS[v];
+          if (!L) return;
+          next = { ...cur };
+          for (const k of Object.keys(next)) next[k] = L.on.includes(k);
+          msg = `${L.name} loadout. ${L.hint}`;
+        }
+        loadingPreset++;
+        try {
+          save("profile.loadout", v, false);
+          save("sections", next, false);
+        } finally { loadingPreset--; }
+        announce(msg);
       },
     });
+    loSeg = lo;
     lo.classList.add("st-seg-wrap");
-    const tourBtn = actionBtn("Take the tour", "tour", () => NT.tour && NT.tour.open());
     if (part === "look") {
       p.append(
         group("Theme", [theme]),
-        group("Accent colour", [row({ label: "Accent", hint: "Buttons, switches, rings and highlights.", control: accent, stack: true })]),
+        group("Accent colour", [row({ label: "Accent", hint: "Buttons, switches and highlights.", control: accent, stack: true })]),
         group("Clock", [fmtRow, row({ label: "Show seconds", control: secs })]),
-        group("Animation", [row({ label: "Motion", hint: "Reduced turns animation off. Your device setting is always respected.", control: motion })]),
+        group("Animation", [row({ label: "Motion", hint: "Reduced turns animations off.", control: motion })]),
       );
       return;
     }
     p.append(
+      group("Start from a preset", [
+        row({ label: "Preset", hint: "Turns a set of panels on. Changes are kept as Custom.", control: lo, stack: true }),
+      ]),
       group("You", [
-        row({ label: "Your name", hint: "Used in the greeting. Leave empty for a plain hello.", control: name }),
+        row({ label: "Your name", hint: "For the greeting. Optional.", control: name }),
         row({ label: "Where you are", hint: "For local news and your home market.", control: country }),
       ]),
       group("Show on the screen", [
-        lay("sections.bookmarks", "Bookmarks bar", "Your browser's bookmarks along the top. Turn it off and everything moves up."),
+        lay("sections.bookmarks", "Bookmarks bar", "Your browser's bookmarks, along the top."),
         lay("layout.greeting", "Greeting", "\u201cGood morning, \u2026\u201d above the clock."),
-        lay("layout.date", "Date", "Day, date and week in the top corner."),
+        lay("layout.date", "Date", "Day, date and week in the corner."),
         lay("sections.pins", "Your sites", "The tiles under the search bar."),
         lay("layout.meters.day", "Day bar", "How much of today has gone."),
         lay("layout.meters.week", "Week bar", null),
@@ -514,10 +756,6 @@
       ]),
     );
     renderPanels(p);
-    p.append(group("Start over", [
-      row({ label: "Quick setup", hint: "Pick a starting point. It turns a set of panels on; you can still change each one above.", control: lo, stack: true }),
-      row({ label: "Setup tour", hint: "Walk through your sites, panels and extras again.", control: tourBtn, assoc: false }),
-    ]));
   }
 
   /* ───────── 2. Search ───────── */
@@ -529,9 +767,13 @@
     let sel = state.pendingCustom ? "custom" : savedKey();
 
     const titleId = uid("eng");
+    /* the four big engines up front, the rest (and Custom) in a fold; one radiogroup spans both */
+    const MAIN = ["brave", "google", "duckduckgo", "bing"];
+    const radios = h("div", "st-radios");
+    radios.setAttribute("role", "radiogroup");
+    radios.setAttribute("aria-labelledby", titleId);
     const list = h("div", "st-group st-opts");
-    list.setAttribute("role", "radiogroup");
-    list.setAttribute("aria-labelledby", titleId);
+    const rest = h("div", "st-group st-opts");
     const opts = keys.map((k) => {
       const E = ENGINES[k];
       const b = h("button", "st-opt");
@@ -545,12 +787,15 @@
       b.addEventListener("click", () => choose(k, true));
       return b;
     });
-    list.append(...opts);
-    list.addEventListener("keydown", (e) => {
+    keys.forEach((k, i) => (MAIN.includes(k) ? list : rest).append(opts[i]));
+    radios.addEventListener("keydown", (e) => {
+      if (!e.target.closest || !e.target.closest(".st-opt")) return;
       const i = Math.max(0, keys.indexOf(sel));
       const j = arrowStep(e, i, keys.length);
       if (j < 0) return;
       e.preventDefault();
+      const fold = opts[j].closest("details");
+      if (fold && !fold.open) fold.open = true;
       opts[j].focus();
       choose(keys[j], false);
     });
@@ -567,7 +812,7 @@
     cForm.noValidate = true;
     cForm.append(cIn, cBtn);
     const cMsg = msgEl();
-    const cRow = row({ label: "Search URL", hint: "Put %s where the search words go. Must start with https://.", control: cForm, target: cIn, stack: true });
+    const cRow = row({ label: "Search URL", hint: "Use %s for the search words. https only.", control: cForm, target: cIn, stack: true });
     cRow.append(cMsg);
     const cGroup = h("div", "st-group st-custom");
     cGroup.append(cRow);
@@ -621,10 +866,10 @@
       const E = ENGINES[savedKey()] || {};
       if (E.suggest) {
         sugg.disabled = false;
-        suggHint.textContent = `When on, what you type is sent to ${E.name} (${NT.hostOf(E.suggest)}) as you type.`;
+        suggHint.textContent = `Sends what you type to ${E.name} (${NT.hostOf(E.suggest)}).`;
       } else {
         sugg.disabled = true;
-        suggHint.textContent = `${E.name || "This engine"} has no suggestion service, so nothing is sent while you type.`;
+        suggHint.textContent = `${E.name || "This engine"} has no suggestions. Nothing is sent.`;
       }
     }
 
@@ -633,13 +878,16 @@
     engTitle.id = titleId;
     engTitle.append(h("span", "mono label", "Search engine"));
     engSec.setAttribute("aria-labelledby", titleId);
-    engSec.append(engTitle, list, cGroup);
+    radios.append(list);
+    if (rest.childElementCount) radios.append(more("More engines", [rest, cGroup], { open: !MAIN.includes(sel) }));
+    else radios.append(cGroup);
+    engSec.append(engTitle, radios);
 
     sync();
     syncSuggest();
     if (state.pendingCustom) say(cMsg, `Enter a URL to start using it. Until then, searches still use ${(ENGINES[savedKey()] || {}).name}.`);
     const foc = toggle(s.focus !== false, "focus", (v) => save("search.focus", v, false));
-    const focRow = row({ label: "Start in Foyer's search bar", hint: "A new tab puts the cursor here instead of the browser's address bar. To do it the tab quietly reopens itself once (about 50 ms); the address bar stays empty.", control: foc });
+    const focRow = row({ label: "Start in Foyer's search bar", hint: "Cursor starts here, not in the address bar.", control: foc });
     const aiSel = h("select", "input st-select");
     aiSel.dataset.fk = "ai";
     for (const [k, a] of [...Object.entries(AIS), ["off", { name: "Off" }]]) {
@@ -649,8 +897,29 @@
     }
     aiSel.value = own(AIS, s.ai) || s.ai === "off" ? s.ai : "claude";
     aiSel.addEventListener("change", () => save("search.ai", aiSel.value, false));
-    const aiRow = row({ label: "Ask AI with", hint: "Shift+Enter or the Ask AI chip opens your assistant with the question filled in, signed in with your own account. Foyer sees nothing and keeps no keys.", control: aiSel });
-    p.append(engSec, group("AI", [aiRow]), group("New tab", [focRow]), group("Privacy", [suggRow]));
+    const aiRow = row({ label: "Ask AI with", hint: "Shift+Enter asks it, signed in as you. Foyer sees nothing.", control: aiSel });
+    /* history: needs the optional "history" permission, asked for in this click */
+    const histOn = !!s.history;
+    const hist = toggle(histOn, "hist", async (v) => {
+      if (v && NT.isExt && chrome.permissions) {
+        let ok = false;
+        try { ok = await chrome.permissions.request({ permissions: ["history"] }); } catch (e) { console.warn(e); }
+        if (!ok) { announce("Permission wasn't given, so history stays off."); return renderPanel({ focus: "hist" }); }
+      }
+      if (!v && NT.isExt && chrome.permissions) { try { await chrome.permissions.remove({ permissions: ["history"] }); } catch { /* not granted */ } }
+      save("search.history", v, false);
+      announce(v ? "History suggestions on." : "History suggestions off.");
+    });
+    // the permission can be revoked in the browser's own settings: show off and save it
+    if (histOn && NT.isExt && chrome.permissions && chrome.permissions.contains) {
+      chrome.permissions.contains({ permissions: ["history"] }).then((ok) => {
+        if (ok) return;
+        hist.setAttribute("aria-checked", "false");
+        save("search.history", false, false);
+      }, () => {});
+    }
+    const histRow = row({ label: "Suggest from your history", hint: "Read on this device only. Browser asks once.", control: hist });
+    p.append(engSec, group("Options", [aiRow, focRow]), group("Privacy", [suggRow, histRow]));
   }
 
   /* ───────── 3. Weather ───────── */
@@ -762,7 +1031,7 @@
       syncMode(state.pendingCity || NT.get("weather.mode") === "city" ? "city" : "auto");
       announce(v ? "Exact location on." : "Location rounded to about 1 km.");
     });
-    const preciseRow = row({ label: "Exact location", hint: "Sends your exact location to the weather providers. Off rounds it to about 1 km.", control: precise });
+    const preciseRow = row({ label: "Exact location", hint: "Sends exact location. Off rounds to ~1 km.", control: precise });
     syncMode(cityMode ? "city" : "auto");
 
     /* sources: forecast provider + air quality, each with an optional key of the user's own */
@@ -821,8 +1090,8 @@
     const provRow = row({ label: "Source", hint: "", control: null });
     const provHint = provRow.querySelector(".st-hint");
     const provText = (v) => (v === "accuweather"
-      ? "AccuWeather, with your own free key. The free tier allows 50 requests a day; Foyer caches to stay under it and falls back to Open-Meteo."
-      : "Open-Meteo blends national weather models. Free, no key.");
+      ? "Your free key, 50 calls a day. Falls back to Open-Meteo."
+      : "National weather models. Free, no key.");
     const awRow = keyField({ path: "weather.accuweatherKey", fk: "aw-key", label: "AccuWeather key",
       getText: "Get a free key", getUrl: "https://developer.accuweather.com/" });
     const prov = seg({
@@ -844,8 +1113,8 @@
     const aqRow = row({ label: "Air quality", hint: "", control: null });
     const aqHint = aqRow.querySelector(".st-hint");
     const aqText = (v) => (v === "waqi"
-      ? "The nearest monitoring station, from the World Air Quality Index (WAQI). Needs your own free token."
-      : "Modelled by CAMS, via Open-Meteo. Free, but can differ from local monitors.");
+      ? "Nearest station, via WAQI. Needs a free token."
+      : "CAMS model via Open-Meteo. May differ from local stations.");
     const waqiRow = keyField({ path: "weather.waqiToken", fk: "waqi-key", label: "WAQI token",
       getText: "Get a free token", getUrl: "https://aqicn.org/data-platform/token/",
       onSaved: (v) => {
@@ -881,53 +1150,88 @@
     syncInUse();
     const offData = NT.on("data", (k) => { if (!inUse.isConnected) { offData(); return; } if (k === "weather") syncInUse(); });
 
-    const unitsRow = row({ label: "Units", hint: "", control: null });
-    const unitsHint = unitsRow.querySelector(".st-hint");
-    const unitText = (v) => (v === "imperial" ? "°F, mph and miles." : "°C, km/h and kilometres.");
+    const unitsRow = row({ label: "Units", control: null });
     const units = seg({
       options: [{ value: "metric", label: "Metric" }, { value: "imperial", label: "Imperial" }],
       value: w.units === "imperial" ? "imperial" : "metric", fk: "units",
-      onChange: (v) => { save("weather.units", v, false); unitsHint.textContent = unitText(v); },
+      onChange: (v) => save("weather.units", v, false),
     });
     units.setAttribute("aria-labelledby", unitsRow.querySelector(".st-row-label").id);
-    units.setAttribute("aria-describedby", unitsHint.id);
-    unitsHint.textContent = unitText(w.units);
     unitsRow.append(units);
 
     p.append(
-      group("Location", [modeRow, curRow, qRow, preciseRow]),
-      group("Sources", [provRow, awRow, aqRow, waqiRow], { note: "Keys are kept only in this browser's extension storage, sent only to their own service, and left out of exports." }),
-      inUse,
-      group("Units", [unitsRow]),
+      group("Location", [modeRow, curRow, qRow, preciseRow, unitsRow]),
+      more("Data sources", [
+        group(null, [provRow, awRow, aqRow, waqiRow], { note: "Keys stay in this browser, go only to their service. Never exported." }),
+        inUse,
+      ]),
     );
   }
 
   /* ───────── 4. Sections ───────── */
   function renderPanels(p) {
-    const sw = (k, label, hint) => row({ label, hint, control: toggle(NT.get("sections." + k) !== false, "sec:" + k, (v) => save("sections." + k, v)) });
-    const BL = [["outside", "Weather outside", null], ["headline", "Top headline", null], ["focus", "Focus timer", null],
-      ["markets", "Markets", null], ["pinterest", "Pinterest pins", null], ["sites", "Your sites' uptime", null],
-      ["github", "GitHub", null], ["systems", "Services and servers", null]];
-    const lines = BL.map(([k, label, hint]) => row({ label, hint, control: toggle(NT.get("layout.brief." + k) !== false, "bl:" + k, (v) => save("layout.brief." + k, v, false)) }));
+    // `ask` runs in the click, before any await (a permission prompt needs the user gesture)
+    const sw = (k, label, hint, key, ask) => row({ label, hint, key, control: toggle(NT.get("sections." + k) !== false, "sec:" + k, (v) => { if (v && ask) ask(); save("sections." + k, v); }) });
+    const devOn = (k) => NT.get("sections." + k) === true;
+    /* brief lines, shown only for panels that are on (a line about an off panel says nothing) */
+    const BL = [["outside", "Mention the weather", on("weather")], ["headline", "Mention the top headline", on("news")],
+      ["focus", "Mention focus", on("focus")], ["markets", "Mention markets", on("stocks")],
+      ["pinterest", "Mention Pinterest", on("pinterest")], ["sites", "Mention site uptime", devOn("projects")],
+      ["github", "Mention GitHub", devOn("github")], ["systems", "Mention services and servers", devOn("services") || devOn("localhost")]];
+    const lines = BL.filter((x) => x[2]).map(([k, label]) => row({ label, control: toggle(NT.get("layout.brief." + k) !== false, "bl:" + k, (v) => save("layout.brief." + k, v, false)) }));
+    const DEV = ["github", "projects", "services", "localhost"];
     p.append(
       group("Panels", [
-        sw("brief", "Daily brief", "A few lines under the search bar about your day."),
-        sw("weather", "Weather", "Now, today and the week. Key W."),
-        sw("news", "News", "Headlines you pick. Key N."),
-        sw("focus", "Focus timer", "A timer that can block distracting sites. Key F."),
-        sw("stocks", "Markets", "A stock watchlist and ticker. Key M."),
-        sw("pinterest", "Pinterest", "Your boards as a mood board. Key P."),
+        sw("brief", "Daily brief", "A few lines about your day."),
+        sw("weather", "Weather", "Now, today and the week.", "W"),
+        sw("news", "News", "Headlines you pick.", "N"),
+        sw("focus", "Focus timer", "Timer and site blocker.", "F"),
+        sw("stocks", "Markets", "Watchlist and ticker.", "M"),
+        sw("pinterest", "Pinterest", "Boards as a mood board.", "P"),
       ], { note: "Each panel you turn on gets its own tab here." }),
-      group("For developers", [
+      more("Developer panels", [group(null, [
         sw("github", "GitHub", "Open pull requests and issues."),
         sw("projects", "Site uptime", "Is your website up?"),
         sw("services", "Service status", "GitHub, Vercel, Cloudflare and more."),
-        sw("localhost", "Local servers", "Dev servers running on this computer."),
-      ], { note: "Off unless you build software." }),
-      group("What the brief says", lines),
+        sw("localhost", "Local servers", "Dev servers on this computer.", undefined, () => { if (NT.isExt) NT.ensureOrigins(["http://localhost/", "http://127.0.0.1/"]); }),
+      ])], { open: DEV.some(devOn) && !moreOpen.has("Developer panels") }),
     );
+    if (on("brief") && lines.length) p.append(more("Brief details", [group(null, lines)]));
   }
 
+
+  /* A feed list with remove buttons and an add form. write(nextFeeds, saveOpts) stores it. */
+  function feedEditor({ fk, label, feeds, write, opts = {} }) {
+    const ul = h("ul", "st-items");
+    feeds.forEach((f, j) => isObj(f) && ul.append(item({
+      name: clean(f.name), url: f.url, fk: `${fk}-rm:${j}`,
+      rmLabel: `Remove ${clean(f.name) || NT.hostOf(f.url)} from ${label}`,
+      badge: f.type && f.type !== "rss" ? "API" : "",
+      fresh: opts.fresh === `${fk}:${f.url}`,
+      onRemove: () => {
+        const next = feeds.slice();
+        const [gone] = next.splice(j, 1);
+        write(next, { focus: [`${fk}-rm:${j}`, `${fk}-rm:${j - 1}`, `${fk}:name`] });
+        if (gone) announce(`Removed ${clean(gone.name) || NT.hostOf(gone.url)} from ${label}.`);
+      },
+    })));
+    if (!feeds.length) ul.append(h("li", "st-empty", "No feeds. Add one below."));
+    const add = addForm({
+      fk, namePh: "Name", urlPh: "https://… RSS or Atom",
+      nameLabel: `Feed name for ${label}`, urlLabel: `Feed address for ${label}`,
+      onSubmit: async ({ name, url, nameEl, urlEl, msg }) => {
+        const v = checkSite({ name, url, list: feeds, cap: LIMIT.feeds, noun: "feeds" });
+        if (v.error) return fail(msg, v.error, v.field === "url" ? urlEl : v.field === "name" ? nameEl : null);
+        const ok = await NT.ensureOrigins([v.url]);
+        if (!ok) return fail(msg, deniedText(v.url, "feed"));
+        write([...feeds, { name: v.name, url: v.url, type: "rss" }], { focus: `${fk}:name`, clear: [`${fk}:name`, `${fk}:url`], fresh: `${fk}:${v.url}` });
+        announce(`Added ${v.name} to ${label}.`);
+      },
+    });
+    const box = h("div", "st-feeds");
+    box.append(ul, add.form, add.msg);
+    return box;
+  }
 
   /* ───────── 5. News ───────── */
   function renderNews(p, opts) {
@@ -936,12 +1240,36 @@
       if (v && cc) await NT.ensureOrigins(["https://news.google.com/"]);
       save("news.local", v, false);
     }, !cc);
-    p.append(group("Local", [row({
+    const localRow = h("div", "st-group");
+    localRow.append(row({
       label: cc ? `Local news · ${COUNTRIES[cc].name}` : "Local news",
-      hint: cc ? "A tab with Google News for your country, first in the list." : "Pick your country in General first.",
+      hint: cc ? "Your country's news, listed first." : "Set your country in Home first.",
       control: localSw,
-    })]));
-    const cats = rawList("news.categories").filter(isObj);
+    }));
+    if (cc && NT.get("news.local") !== false) {
+      const C = COUNTRIES[cc];
+      const builtIn = () => [{ name: "Google News", url: "https://news.google.com/rss?" + C.gn, type: "rss" }, ...(C.feeds || [])].map((f) => ({ name: f.name, url: f.url, type: f.type || "rss" }));
+      const mine = isObj(NT.get("news.localFeeds")) ? NT.get("news.localFeeds") : {};
+      const edited = Array.isArray(mine[cc]);
+      const feeds = edited ? mine[cc].filter(isObj) : builtIn();
+      const writeLocal = (list, o) => {
+        const all = isObj(NT.get("news.localFeeds")) ? { ...NT.get("news.localFeeds") } : {};
+        if (list) all[cc] = list; else delete all[cc];
+        save("news.localFeeds", all, o);
+      };
+      const parts = [feedEditor({ fk: "local-feed", label: `Local news`, feeds, write: writeLocal, opts })];
+      if (edited) {
+        const back = confirmBtn("Use the built-in list", "Click again to restore it", "local-reset", () => {
+          writeLocal(null, { focus: "local-reset" });
+          announce(`Local news for ${C.name} is back to the built-in list.`);
+        });
+        back.classList.add("st-textbtn");
+        parts.push(back);
+      }
+      localRow.append(more(`Local feeds · ${feeds.length}`, parts, { key: "Local feeds" }));
+    }
+    // Markets news lives in Settings → Markets, next to the watchlist it belongs to
+    const cats = rawList("news.categories").filter((c) => isObj(c) && String(c.id) !== "markets");
     const locate = (list, id, i) => (list[i] && String(list[i].id) === id ? i : list.findIndex((c) => c && String(c.id) === id));
 
     const blocks = cats.map((c, i) => {
@@ -972,7 +1300,8 @@
       const move = (d) => {
         const next = rawList("news.categories");
         const k = locate(next, id, i);
-        const j = k + d;
+        let j = k + d;
+        while (next[j] && String(next[j].id) === "markets") j += d;
         if (k < 0 || j < 0 || j >= next.length) return;
         [next[k], next[j]] = [next[j], next[k]];
         const first = d < 0 ? "cat-up:" : "cat-down:";
@@ -1052,22 +1381,25 @@
     t.append(h("span", "mono label", "Categories"), h("span", "mono label st-meta", String(cats.length)));
     catSec.setAttribute("aria-labelledby", t.id);
     const wrap = h("div", "st-cats");
+    wrap.append(localRow);
     if (blocks.length) wrap.append(...blocks);
     else wrap.append(h("p", "st-note", "No categories. Reset news to bring the defaults back."));
-    catSec.append(t, wrap, h("p", "st-note", "Feeds you add must be https. Your browser asks once for access to each new site."));
 
-    const reset = confirmBtn("Reset", "Click again to confirm", "news-reset", () => {
+    const reset = confirmBtn("Reset news to defaults", "Click again to reset news", "news-reset", () => {
       state.expanded.clear();
       save("news", NT.defaults().news, { focus: "news-reset" });
       announce("News reset to defaults.");
     });
-    p.append(catSec, group("Defaults", [
-      row({ label: "Reset news to defaults", hint: "Restores the original categories and feeds.", control: reset, assoc: false }),
-    ]));
+    reset.classList.add("st-textbtn");
+    const foot = h("div", "st-foot");
+    foot.append(h("p", "st-note", "Feeds must be https. Browser asks per site."), reset);
+    catSec.append(t, wrap, foot);
+    p.append(catSec);
   }
 
   /* ───────── 6. Projects ───────── */
   function renderProjects(p, opts) {
+    if (NT.get("sections.projects") !== true) return;
     const raw = rawList("projects");
     const count = raw.filter(isObj).length;
     const ul = h("ul", "st-items");
@@ -1096,7 +1428,7 @@
     });
     p.append(group("Your sites", [ul, add.form, add.msg], {
       meta: `${count} / ${LIMIT.projects}`,
-      note: "Only a quick request to each address. Your browser asks once for access to each new site.",
+      note: "Your browser asks once per new site.",
     }));
   }
 
@@ -1110,7 +1442,7 @@
     gh.dataset.fk = "gh";
     const affix = h("div", "st-affix");
     affix.append(h("span", "st-affix-pre", "github.com/"), gh);
-    const ghRow = row({ label: "Username", hint: "Shows open PRs and issues on your public repos.", control: affix, target: gh });
+    const ghRow = row({ label: "Username", hint: "Open PRs and issues on your public repos.", control: affix, target: gh });
     const ghMsg = msgEl();
     ghRow.querySelector(".st-row-text").append(ghMsg);
     const check = () => {
@@ -1172,6 +1504,7 @@
       const next = rawList("ports").filter(validPort);
       if (next.includes(n)) return fail(pMsg, `Port ${n} is already listed.`, pIn);
       if (next.length >= LIMIT.ports) return fail(pMsg, `That's the limit of ${LIMIT.ports} ports. Remove one first.`, pIn);
+      if (NT.isExt) NT.ensureOrigins(["http://localhost/", "http://127.0.0.1/"]); // optional host access; if refused, ports are still probed without it
       next.push(n);
       save("ports", next, { focus: "port:input", clear: ["port:input"], fresh: "port:" + n });
       announce(`Added port ${n}.`);
@@ -1220,17 +1553,15 @@
       b.setAttribute("aria-pressed", String(have));
       presets.append(b);
     }
-    p.append(
-      group("GitHub", [ghRow]),
-      group("Localhost ports", [chips, pForm, pMsg], {
-        meta: `${ports.length} / ${LIMIT.ports}`,
-        note: "Checked on localhost. These requests never leave your machine.",
-      }),
-      group("Services", [presets, sUl, sAdd.form, sAdd.msg], {
-        meta: `${svcCount} / ${LIMIT.services}`,
-        note: "Any Statuspage.io site, for example https://www.githubstatus.com.",
-      }),
-    );
+    const dev = (k) => NT.get("sections." + k) === true;
+    if (dev("github")) p.append(group("GitHub", [ghRow]));
+    if (dev("localhost")) p.append(group("Localhost ports", [chips, pForm, pMsg], {
+      meta: `${ports.length} / ${LIMIT.ports}`,
+      note: "Checked locally. Never leaves your machine.",
+    }));
+    if (dev("services")) p.append(group("Services", [presets, sUl,
+      more("Add another status page", [sAdd.form, sAdd.msg, h("p", "st-note", "Any Statuspage.io site, e.g. githubstatus.com.")]),
+    ], { meta: `${svcCount} / ${LIMIT.services}` }));
   }
 
   /* ───────── Focus: timer + blocker ───────── */
@@ -1246,7 +1577,7 @@
     });
     return i;
   }
-  function chipList(values, label, fkp, onRemove) {
+  function chipList(values, label, fkp, onRemove, labelOf = (v) => v) {
     const ul = h("ul", "st-chips");
     ul.setAttribute("aria-label", label);
     values.forEach((v, j) => {
@@ -1254,10 +1585,10 @@
       const rm = h("button", "st-chip-x");
       rm.type = "button";
       rm.dataset.fk = `${fkp}-rm:${j}`;
-      rm.setAttribute("aria-label", `Remove ${v}`);
+      rm.setAttribute("aria-label", `Remove ${labelOf(v)}`);
       rm.append(icon("remove"));
       rm.addEventListener("click", () => onRemove(v, j));
-      li.append(h("span", null, v), rm);
+      li.append(h("span", null, labelOf(v)), rm);
       ul.append(li);
     });
     if (!values.length) ul.append(h("li", "st-empty", "None yet."));
@@ -1310,10 +1641,16 @@
       },
     });
     p.append(
-      group("Timer", [
-        row({ label: "Focus length", hint: "Minutes, 1 to 240.", control: numIn("focus.work", "work", 1, 240) }),
-        row({ label: "Break length", hint: "Minutes, 1 to 60.", control: numIn("focus.rest", "rest", 1, 60) }),
-      ]),
+      group("Timer", [(() => {
+        const work = numIn("focus.work", "work", 1, 240), rest = numIn("focus.rest", "rest", 1, 60);
+        work.setAttribute("aria-label", "Focus minutes, 1 to 240");
+        rest.setAttribute("aria-label", "Break minutes, 1 to 60");
+        const pair = h("div", "st-pair");
+        const sep = h("span", "st-pair-sep", "/");
+        sep.setAttribute("aria-hidden", "true");
+        pair.append(work, sep, rest, h("span", "st-pair-unit", "min"));
+        return row({ label: "Focus / break", control: pair, assoc: false });
+      })()]),
       (() => {
         // shown only while blocking is on but Foyer lacks access to some of the sites
         const slot = h("div");
@@ -1325,8 +1662,8 @@
         return slot;
       })(),
       group("Site blocker", [
-        row({ label: "Block sites", hint: "Blocked sites open a quiet Foyer page instead. Their short links, embeds and videos on other sites are blocked too (YouTube in a search page, for one). Needs one extra permission, asked for when you turn this on.", control: blk }),
-        row({ label: "When", hint: "During focus blocks only while a focus session runs (press F, then Start). Always blocks all the time.", control: mode, stack: true }),
+        row({ label: "Block sites", hint: "Opens a quiet page instead. Needs one permission.", control: blk }),
+        f.block ? row({ label: "When", hint: "Only while a focus session runs, or always.", control: mode, stack: true }) : null,
         list, form, msg,
       ], { meta: `${sites.length} / ${LIMIT.block}` }),
     );
@@ -1355,13 +1692,23 @@
         announce(`Added ${f.name}.`);
       },
     });
-    p.append(group("Boards", [ul, form, msg], { meta: `${boards.length} / ${LIMIT.boards}`, note: "Boards must be public. New pins show within 30 minutes." }));
+    p.append(group("Boards", [ul, form, msg], { meta: `${boards.length} / ${LIMIT.boards}`, note: "Public boards only. Updates every 30 min." }));
   }
 
   /* ───────── Markets ───────── */
-  function renderStocks(p) {
+  function renderStocks(p, opts = {}) {
     const syms = rawList("stocks.symbols").filter((x) => typeof x === "string");
-    const list = chipList(syms, "Watchlist", "sym", (v) => save("stocks.symbols", syms.filter((x) => x !== v), { focus: "sym:input" }));
+    // always read the stored values when acting: the render-time copies can be stale after another edit
+    const curSyms = () => rawList("stocks.symbols").filter((x) => typeof x === "string");
+    const curNames = () => (isObj(NT.get("stocks.names")) ? { ...NT.get("stocks.names") } : {});
+    /* write the watchlist; names kept only for symbols still on it */
+    const setSyms = (next, o) => {
+      const nm = curNames(), keep = {};
+      for (const k of Object.keys(nm)) if (next.includes(k)) keep[k] = nm[k];
+      if (Object.keys(keep).length !== Object.keys(nm).length) save("stocks.names", keep, false);
+      save("stocks.symbols", next, o);
+    };
+    const list = chipList(syms, "Watchlist", "sym", (v) => setSyms(curSyms().filter((x) => x !== v), { focus: "sym:input" }), (v) => (NT.symbolName && NT.symbolName(v) !== v ? `${NT.symbolName(v)} · ${v}` : v));
     const home = NT.country && NT.country() && COUNTRIES[NT.country()].market;
     const mkKeys = Object.keys(MARKETS).sort((x, y) => (x === home ? -1 : y === home ? 1 : 0));
     const mSel = h("select", "input st-select");
@@ -1372,27 +1719,102 @@
     const quick = h("div", "st-presets");
     for (const t of (MARKETS[mSel.value] || { list: TICKERS }).list) {
       const have = syms.includes(t.s);
-      const b = actionBtn((have ? "✓ " : "+ ") + t.name, "tk:" + t.s, () => save("stocks.symbols", have ? syms.filter((x) => x !== t.s) : [...syms, t.s].slice(0, LIMIT.symbols)), "btn ghost st-pre" + (have ? " on" : ""));
+      const b = actionBtn((have ? "✓ " : "+ ") + t.name, "tk:" + t.s, () => { const now = curSyms(); setSyms(now.includes(t.s) ? now.filter((x) => x !== t.s) : [...now, t.s].slice(0, LIMIT.symbols)); }, "btn ghost st-pre" + (have ? " on" : ""));
       b.setAttribute("aria-pressed", String(have));
       quick.append(b);
     }
+    /* add by name: type "tata motors", pick "Tata Motors · TMCV.NS · NSE" (or type a symbol) */
+    const addSym = (s, name, msg, input) => {
+      const now = curSyms();
+      if (now.includes(s)) return fail(msg, `${name || s} is already on your watchlist.`, input);
+      if (now.length >= LIMIT.symbols) return fail(msg, `That's the limit of ${LIMIT.symbols}.`, input);
+      if (name && name !== s) save("stocks.names", { ...curNames(), [s]: clean(name, 40) }, false);
+      save("stocks.symbols", [...now, s], { focus: "sym:input", clear: ["sym:input"] });
+      announce(`Added ${name || s}.`);
+    };
+    const results = h("ul", "st-found");
+    results.setAttribute("aria-label", "Search results");
+    results.hidden = true;
+    let found = [], seq = 0, searchTimer = 0;
     const [form, msg] = oneInput({
-      fk: "sym", ph: "AAPL, ^NSEI, INFY.NS", label: "Symbol",
-      onAdd: (v, input) => {
-        const s = v.toUpperCase();
-        if (!NT.SYMBOL || !NT.SYMBOL.test(s)) return fail(msg, "Use a Yahoo Finance symbol, like AAPL or ^NSEI.", input);
-        if (syms.includes(s)) return fail(msg, `${s} is already on the list.`, input);
-        if (syms.length >= LIMIT.symbols) return fail(msg, `That's the limit of ${LIMIT.symbols} symbols.`, input);
-        save("stocks.symbols", [...syms, s], { focus: "sym:input", clear: ["sym:input"] });
-        announce(`Added ${s}.`);
+      fk: "sym", ph: "Search: Apple, Nifty, Bitcoin", label: "Search companies",
+      onAdd: async (v, input) => {
+        if (!v) return;
+        // Enter: the result whose symbol is what was typed, else the first result, else the text itself as a symbol
+        if (!found.length && v.length >= 2) found = await NT.findSymbols(v).catch(() => []);
+        const s = v.toUpperCase().replace(/\s+/g, "");
+        if (found.length) { const pick = found.find((r) => String(r.s).toUpperCase() === s) || found[0]; return addSym(pick.s, pick.name, msg, input); }
+        if (!NT.SYMBOL || !NT.SYMBOL.test(s)) return fail(msg, "Nothing found. Try the company's name, or its Yahoo Finance symbol.", input);
+        addSym(s, "", msg, input);
       },
+    });
+    const input = form.querySelector("input");
+    input.setAttribute("aria-controls", (results.id = uid("found")));
+    function showFound(list, q) {
+      found = list;
+      results.replaceChildren();
+      results.hidden = !q;
+      if (!q) return;
+      if (!list.length) { results.append(h("li", "st-empty", `No match for "${q}". Try another spelling or the symbol.`)); return; }
+      list.forEach((r, j) => {
+        const have = syms.includes(r.s);
+        const b = h("button", "st-found-b" + (have ? " on" : ""));
+        b.type = "button";
+        b.dataset.fk = "found:" + j;
+        b.disabled = have;
+        b.append(h("span", "st-found-n", r.name), h("span", "st-found-s", r.s), h("span", "st-found-x", [r.type, r.ex].filter(Boolean).join(" · ")));
+        b.title = have ? "Already on your watchlist" : `Add ${r.name} (${r.s})`;
+        b.addEventListener("click", () => addSym(r.s, r.name, msg, input));
+        const li = h("li");
+        li.append(b);
+        results.append(li);
+      });
+    }
+    input.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      found = [];
+      const q = input.value.trim();
+      say(msg, "");
+      if (q.length < 2) { seq++; showFound([], ""); return; }
+      const my = ++seq;
+      searchTimer = setTimeout(async () => {
+        let list = [];
+        try { list = await NT.findSymbols(q); } catch { if (my === seq) { say(msg, "Couldn't reach Yahoo Finance to search.", "bad"); } return; }
+        if (my === seq) showFound(list, q);
+      }, 280);
     });
     const tape = toggle(NT.get("stocks.tape") !== false, "tape", (v) => save("stocks.tape", v, false));
     p.append(
-      group("Ticker tape", [row({ label: "Scrolling ticker", hint: "Your watchlist runs along the bottom edge. Hover to pause.", control: tape })]),
-      group("Quick add", [row({ label: "Market", control: mSel }), quick]),
-      group("Watchlist", [list, form, msg], { meta: `${syms.length} / ${LIMIT.symbols}`, note: "Quotes from Yahoo Finance, delayed. Not advice." }),
+      group("Watchlist", [list], { meta: `${syms.length} / ${LIMIT.symbols}`, note: "Yahoo Finance prices. Some delayed. Not advice." }),
+      group("Add to your watchlist", [form, results, msg,
+        more("Browse popular", [row({ label: "Market", control: mSel }), quick]),
+      ]),
+      group("Ticker tape", [row({ label: "Scrolling ticker", hint: "Your watchlist along the bottom. Hover to pause.", control: tape })]),
     );
+    // market news: the "markets" news category, shown under the watchlist
+    const all = rawList("news.categories");
+    let k = all.findIndex((c) => isObj(c) && String(c.id) === "markets");
+    const mc = k >= 0 ? all[k] : null;
+    const feeds = mc && Array.isArray(mc.feeds) ? mc.feeds.filter(isObj) : [];
+    const writeMkt = (list, o) => {
+      const next = rawList("news.categories");
+      let i = next.findIndex((c) => isObj(c) && String(c.id) === "markets");
+      if (i < 0) { next.push({ id: "markets", label: "Markets", on: true, feeds: [] }); i = next.length - 1; }
+      // keep each feed's region (India / US / Global chips) when it stays in the list
+      const old = Array.isArray(next[i].feeds) ? next[i].feeds : [];
+      next[i].feeds = list.map((f) => { const was = old.find((g) => isObj(g) && sameUrl(g.url, f.url)); return was && was.region ? { ...f, region: was.region } : f; });
+      save("news.categories", next, o);
+    };
+    const setMktOn = (v) => {
+      const next = rawList("news.categories");
+      let i = next.findIndex((c) => isObj(c) && String(c.id) === "markets");
+      if (i < 0) { next.push({ id: "markets", label: "Markets", on: v, feeds: [] }); i = next.length - 1; }
+      next[i] = { ...next[i], on: v };
+      save("news.categories", next, false);
+    };
+    const mktOn = toggle(!mc || mc.on !== false, "mkt-news", setMktOn);
+    p.append(group("Market news", [row({ label: "Show market news", hint: "Headlines under your watchlist.", control: mktOn }), feedEditor({ fk: "mkt-feed", label: "Market news", feeds, write: writeMkt, opts })],
+      { meta: String(feeds.length), note: "Shown under your watchlist. Feeds must be https." }));
   }
 
   /* ───────── 8. Data & privacy ───────── */
@@ -1498,10 +1920,22 @@
     fix(o, "ports", cleanPorts);
     fix(o, "pins", cleanPins);
     fix(o.news, "categories", cleanCats);
+    fix(o.news, "localFeeds", (v) => {
+      if (!isObj(v)) return undefined;
+      const out = {};
+      for (const [cc, list] of Object.entries(v)) {
+        if (!own(COUNTRIES, cc)) continue;
+        const c = cleanCats([{ id: "x", feeds: list }]);
+        if (c && c[0]) out[cc] = c[0].feeds;
+      }
+      return out;
+    });
     fix(o.news, "perCategory", (v) => (Number.isInteger(v) && v >= 1 && v <= 50 ? v : undefined));
     fix(o.news, "tab", (v) => (typeof v === "string" ? v.slice(0, 32) : undefined));
-    fix(o.profile, "loadout", (v) => (v === "" || own(LOADOUTS, v) ? v : undefined));
+    fix(o.profile, "loadout", (v) => (v === "" || v === "custom" || own(LOADOUTS, v) ? v : undefined));
+    fix(o.profile, "custom", (v) => (isObj(v) ? Object.fromEntries(Object.entries(v).filter(([k, b]) => typeof b === "boolean" && /^[a-z]{2,20}$/.test(k))) : undefined));
     fix(o.search, "ai", (v) => (v === "off" || own(AIS, v) ? v : undefined));
+    fix(o.search, "history", () => undefined);   // turning history on needs a fresh permission click
     fix(o.focus, "work", (v) => (Number.isInteger(v) && v >= 1 && v <= 240 ? v : undefined));
     fix(o.focus, "rest", (v) => (Number.isInteger(v) && v >= 1 && v <= 60 ? v : undefined));
     fix(o.focus, "block", () => undefined);   // re-enabling the blocker needs a fresh permission click
@@ -1509,6 +1943,7 @@
     fix(o.focus, "sites", (v) => (Array.isArray(v) ? [...new Set(v.map((x) => NT.toDomain && NT.toDomain(x)).filter(Boolean))].slice(0, LIMIT.block) : undefined));
     fix(o.pinterest, "boards", (v) => (Array.isArray(v) ? v.map((b) => isObj(b) && NT.pinFeed && NT.pinFeed(b.url)).filter(Boolean).slice(0, LIMIT.boards).map((f) => ({ name: clean(f.name), url: f.page })) : undefined));
     fix(o.stocks, "symbols", (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string" && NT.SYMBOL && NT.SYMBOL.test(x)))].slice(0, LIMIT.symbols) : undefined));
+    fix(o.stocks, "names", (v) => (isObj(v) ? Object.fromEntries(Object.entries(v).filter(([k, n]) => NT.SYMBOL && NT.SYMBOL.test(k) && typeof n === "string").slice(0, LIMIT.symbols * 2).map(([k, n]) => [k, clean(n, 40)])) : undefined));
     return o;
   }
 
@@ -1518,6 +1953,7 @@
     const s = NT.all();
     const urls = [...(s.projects || []), ...(s.services || [])].map((x) => x && x.url);
     ((s.news && s.news.categories) || []).forEach((c) => (c.feeds || []).forEach((f) => { if (f && f.type === "rss") urls.push(f.url); }));
+    Object.values((s.news && isObj(s.news.localFeeds) && s.news.localFeeds) || {}).forEach((l) => (Array.isArray(l) ? l : []).forEach((f) => { if (f && f.url) urls.push(f.url); }));
     const out = [], seen = new Set();
     for (const u of urls) {
       const pat = NT.originPattern(u);
@@ -1528,15 +1964,50 @@
     return out;
   }
 
-  async function importFile(f) {
+  /* Hosts a settings object would have Foyer contact for feeds. */
+  function feedHosts(s) {
+    const out = new Set();
+    const add = (f) => { const h = f && f.url && NT.hostOf(f.url); if (h) out.add(h); };
+    const news = isObj(s.news) ? s.news : {};
+    (Array.isArray(news.categories) ? news.categories : []).forEach((c) => isObj(c) && (Array.isArray(c.feeds) ? c.feeds : []).forEach(add));
+    Object.values(isObj(news.localFeeds) ? news.localFeeds : {}).forEach((l) => (Array.isArray(l) ? l : []).forEach(add));
+    return out;
+  }
+  /* What an import would change that makes Foyer contact new places or switches where searches go. */
+  function importLines(c) {
+    const cur = NT.all(), lines = [];
+    const eng = isObj(c.search) ? c.search : {};
+    if (own(eng, "engine") && eng.engine !== NT.get("search.engine")) lines.push(`Search engine: ${eng.engine === "custom" ? "custom" : (ENGINES[eng.engine] || {}).name || eng.engine}.`);
+    if (eng.custom && eng.custom !== NT.get("search.custom")) lines.push(`Custom search address: ${NT.hostOf(eng.custom.split("%s").join("q")) || "set"}. Your searches go there.`);
+    const n = (k) => (Array.isArray(c[k]) ? c[k].length : 0);
+    const was = (k) => (Array.isArray(cur[k]) ? cur[k].length : 0);
+    for (const [k, one, many] of [["projects", "project", "projects"], ["services", "service", "services"], ["ports", "local port", "local ports"]]) {
+      if (own(c, k) && n(k) && JSON.stringify(c[k]) !== JSON.stringify(cur[k])) lines.push(`${plural(n(k), one, many)} (now ${was(k)}). Foyer checks these automatically.`);
+    }
+    const before = feedHosts(cur), fresh = [...feedHosts(c)].filter((x) => !before.has(x));
+    if (fresh.length) lines.push(`New news feed sites: ${fresh.slice(0, 8).join(", ")}${fresh.length > 8 ? ` and ${fresh.length - 8} more` : ""}.`);
+    const boards = isObj(c.pinterest) && Array.isArray(c.pinterest.boards) ? c.pinterest.boards.length : 0;
+    if (boards && JSON.stringify(c.pinterest.boards) !== JSON.stringify((cur.pinterest || {}).boards)) lines.push(`${plural(boards, "Pinterest board", "Pinterest boards")}.`);
+    return lines;
+  }
+
+  /* Read and vet a file. Nothing is changed until applyImport(). */
+  async function readImport(f) {
     if (f.size > IMPORT_MAX) return { text: "That file is larger than 256 KB, so it wasn't imported.", tone: "bad" };
     let data;
     try { data = JSON.parse(await f.text()); } catch { return { text: "That file isn't valid JSON.", tone: "bad" }; }
     if (!isObj(data) || Object.getPrototypeOf(data) !== Object.prototype) return { text: "That file doesn't contain settings.", tone: "bad" };
     const known = NT.defaults();
     if (!Object.keys(data).some((k) => own(known, k))) return { text: "That file doesn't look like Foyer settings.", tone: "bad" };
+    const vetted = cleanImport(data);
+    return { data: vetted, lines: importLines(vetted) };
+  }
+  async function applyImport(data) {
     writing++;
-    try { NT.replaceSettings(cleanImport(data)); } finally { writing--; }
+    try { NT.replaceSettings(data); } finally { writing--; }
+    // history and the blocker come back off (the import drops both): drop the grant and the live blocker too
+    await stopBlocker(false);
+    await revokeAccess({ history: true, origins: false });
     applyTheme(NT.get("appearance.theme"), NT.get("appearance.motion"));
     state.pendingCustom = state.pendingCity = false;
     state.expanded.clear();
@@ -1544,10 +2015,34 @@
     return { text: "Settings imported." };
   }
 
-  function wipeEverything() {
+  /* The blocker lives in chrome.storage.local ("block", "focus"); background.js reads only those keys and
+     lifts its rules when they go. Clearing them here works even when the Focus panel never started. */
+  async function stopBlocker(timerToo) {
+    if (!NT.isExt || !chrome.storage || !chrome.storage.local) return;
+    try { await chrome.storage.local.remove(timerToo ? ["block", "focus"] : ["block"]); } catch (e) { console.warn("blocker", e); }
+  }
+  /* Give back optional permissions: history, and every host the user granted beyond the install list. */
+  async function revokeAccess({ history = true, origins = true } = {}) {
+    if (!NT.isExt || !chrome.permissions) return;
+    try {
+      const have = await chrome.permissions.getAll();
+      const req = new Set((chrome.runtime.getManifest().host_permissions) || []);
+      const drop = {};
+      if (history && (have.permissions || []).includes("history")) drop.permissions = ["history"];
+      const os = origins ? (have.origins || []).filter((o) => !req.has(o)) : [];
+      if (os.length) drop.origins = os;
+      if (!drop.permissions && !drop.origins) return;
+      try { await chrome.permissions.remove(drop); }
+      catch { for (const o of os) { try { await chrome.permissions.remove({ origins: [o] }); } catch { /* required host */ } } if (drop.permissions) { try { await chrome.permissions.remove({ permissions: drop.permissions }); } catch { /* ignore */ } } }
+    } catch (e) { console.warn("permissions", e); }
+  }
+
+  async function wipeEverything() {
     try {
       Object.keys(localStorage).filter((k) => k.startsWith("nt.")).forEach((k) => NT.store.del(k.slice(3)));
     } catch (e) { console.warn("reset", e); }
+    await stopBlocker(true);
+    await revokeAccess();
     location.reload();
   }
 
@@ -1567,7 +2062,12 @@
       if (!f) return;
       say(msg, "Importing…");
       let r;
-      try { r = await importFile(f); } catch (e) { console.error("import", e); r = { text: "Couldn't read that file.", tone: "bad" }; }
+      try {
+        r = await readImport(f);
+        // anything that sends searches elsewhere or makes Foyer contact new places waits for a yes
+        if (r.data && r.lines.length) { state.pending = r; if (isOpen) { renderPanel({ focus: "import-apply" }); announce("Review the import before it is applied."); } return; }
+        if (r.data) r = await applyImport(r.data);
+      } catch (e) { console.error("import", e); r = { text: "Couldn't read that file.", tone: "bad" }; }
       if (!isOpen) return;
       if (r.tone === "bad") { say(msg, r.text, "bad"); return; }
       state.flash = r;
@@ -1577,10 +2077,29 @@
 
     const exp = actionBtn("Export", "export", () => { exportSettings(); say(msg, "Exported foyer-settings.json."); });
     const imp = actionBtn("Import…", "import", () => file.click());
-    const backup = [
-      row({ label: "Export settings", hint: "Download every setting as a JSON file.", control: exp, assoc: false }),
-      row({ label: "Import settings", hint: "Replace your settings from a file (256 KB max).", control: imp, assoc: false }),
-    ];
+    const btns = h("div", "st-btns");
+    btns.append(exp, imp);
+    const backup = row({ label: "Backup", hint: "Your settings as a JSON file.", control: btns, assoc: false });
+    const tour = row({ label: "Setup tour", hint: "Walk through Foyer again.", control: actionBtn("Take the tour", "tour", () => NT.tour && NT.tour.open()), assoc: false });
+
+    let review = null;
+    if (state.pending) {
+      const pend = state.pending;
+      const yes = actionBtn("Apply import", "import-apply", async () => {
+        say(msg, "Importing…");
+        let r;
+        try { r = await applyImport(pend.data); } catch (e) { console.error("import", e); r = { text: "Couldn't apply that file.", tone: "bad" }; }
+        state.pending = null;
+        if (!isOpen) return;
+        state.flash = r;
+        renderPanel({ clear: "all", focus: "import" });
+        announce(r.text);
+      }, "btn");
+      const no = actionBtn("Cancel", "import-cancel", () => { state.pending = null; renderPanel({ focus: "import" }); announce("Import cancelled."); });
+      const bb = h("div", "st-btns");
+      bb.append(yes, no);
+      review = group("Review import", [...pend.lines.map((t) => h("p", "st-note", t)), row({ label: "Apply this file?", hint: "Anything else in the file is applied too.", control: bb, assoc: false })]);
+    }
 
     let access = null;
     if (state.needAccess.length) {
@@ -1591,7 +2110,7 @@
         state.flash = ok ? { text: "Access granted." } : { text: "Access wasn't granted. Those sites won't load until you allow them.", tone: "bad" };
         renderPanel({ focus: ["allow", "import"] });
       }, "btn");
-      access = row({ label: `${plural(n, "site needs", "sites need")} access`, hint: "Imported feeds, projects or status pages on new hosts. Your browser asks once.", control: allow, assoc: false });
+      access = row({ label: `${plural(n, "site needs", "sites need")} access`, hint: "New sites from the import. Browser asks once.", control: allow, assoc: false });
     }
 
     const clear = actionBtn("Clear", "clear-cache", () => { NT.store.clearCache(); location.reload(); });
@@ -1610,34 +2129,41 @@
       }
       return d;
     };
-    const facts = dl([
-      ["Accounts", "None. There is nothing to sign in to."],
-      ["Analytics", "None. No tracking, no telemetry."],
-      ["Storage", "Everything stays in this browser."],
-    ]);
+    const on2 = (k) => NT.get("sections." + k) === true;
+    const cc = NT.country ? NT.country() : "";
+    const boards = rawList("pinterest.boards").filter(isObj).length;
     const sends = dl([
       ["Weather", NT.get("weather.provider") === "accuweather" ? "AccuWeather with your key (Open-Meteo as fallback)." : "Open-Meteo, for the forecast."],
       ["Air quality", NT.get("weather.aqiSource") === "waqi" ? "WAQI with your token, for the nearest station." : "Open-Meteo (CAMS model)."],
-      ["Place name", "BigDataCloud, with rounded coordinates."],
+      ["Place name", "BigDataCloud, with rounded coordinates. With no location given, it works out roughly where you are from your IP address."],
       ["Suggestions", suggest + "."],
+      ["History", NT.get("search.history") ? "Read on this device only. Never sent." : "Not read."],
       ["News", "Each feed's own site."],
+      ["Local news", on("news") && cc && NT.get("news.local") !== false ? "Google News, for your country." : "Not used."],
+      ["Markets", on("stocks") ? "Yahoo Finance: prices every 15 s while the panel is on screen, and the company names you type in search. Market news comes from the feed sites you list." : "Not used."],
+      ["Ask AI", NT.get("search.ai") === "off" ? "Off." : "Opens the AI site you chose, with your question. Foyer sends nothing."],
+      ["Pinterest", on("pinterest") && boards ? `Pinterest, for your ${plural(boards, "board", "boards")}.` : "Not used."],
       ["Status", "Your status pages and your projects."],
-      ["GitHub", user ? `GitHub's public API, for ${user}.` : "Not used."],
+      ["GitHub", user && on2("github") ? `GitHub's public API, for ${user}.` : user ? `GitHub's public API, for ${user}, when the panel is on.` : "Not used."],
       ["Localhost", "Your own machine only."],
+      ["Welcome page", "Opens foyer.kv404.dev/welcome once, when Foyer is first installed."],
     ]);
+    const privacy = h("p", "st-lead", "No accounts, no tracking. Stored in this browser.");
 
     let version = "Foyer";
     try { if (NT.isExt) version += " " + chrome.runtime.getManifest().version; } catch { /* ignore */ }
 
     p.append(
-      group("Backup", [...backup, access]),
+      ...(review ? [review] : []),
+      group("Backup", [backup, access, tour]),
       msg,
-      group("Reset", [
-        row({ label: "Clear cached data", hint: "Forget stored weather, news and status responses. Settings stay. The page reloads.", control: clear, assoc: false }),
-        row({ label: "Reset everything", hint: "Restore every default and clear the cache. This can't be undone.", control: reset, assoc: false }),
+      group("Privacy", [privacy,
+        more("What is sent where", [sends, h("p", "st-note", "Nothing else is contacted. Removing a site stops its requests.")]),
       ]),
-      group("Privacy in short", [facts]),
-      group("Requests go to", [sends], { note: "Nothing else is contacted. Removing a site from a list stops its requests." }),
+      more("Reset", [group(null, [
+        row({ label: "Clear cached data", hint: "Forgets stored weather, news, status. Page reloads.", control: clear, assoc: false }),
+        row({ label: "Reset everything", hint: "Restores all defaults. Can't be undone.", control: reset, assoc: false }),
+      ])]),
       h("p", "st-ver mono label", version),
     );
     p.append(file);
@@ -1662,7 +2188,7 @@
     const ht = h("div", "st-head-text");
     const title = h("h2", "st-title", "Settings");
     title.id = "st-title";
-    ht.append(h("span", "mono label st-eyebrow", "Changes save instantly"), title);
+    ht.append(title);
     const x = h("button", "st-close");
     x.type = "button";
     x.setAttribute("aria-label", "Close settings");
@@ -1709,9 +2235,7 @@
       b.id = "st-tab-" + sec.id;
       b.setAttribute("role", "tab");
       b.setAttribute("aria-controls", "st-body");
-      const n = h("span", "st-n", NT.pad(i + 1));
-      n.setAttribute("aria-hidden", "true");
-      b.append(n, h("span", null, sec.tab));
+      b.append(h("span", null, sec.tab));
       b.addEventListener("click", () => select(i));
       return b;
     });
@@ -1736,6 +2260,8 @@
     renderPanel({ enter: true });
   }
 
+  /* inside a closed fold (its summary still counts as visible) */
+  const folded = (el) => !!el.closest("details:not([open]) > :not(summary)");
   const findFk = (k) => body.querySelector(`[data-fk="${CSS.escape(k)}"]`);
 
   /* (Re)draw the open section. Keeps scroll, focus (by data-fk) and unsaved drafts in add forms.
@@ -1756,10 +2282,12 @@
     const top = body.scrollTop;
 
     const panel = h("div", "st-panel" + (opts.enter ? " st-enter" : ""));
-    const intro = h("header", "st-intro");
-    const title = h("h3", "st-h", sec.title);
+    const intro = h("header", "st-intro" + (sec.desc ? "" : " st-intro-bare"));
+    // the tab already names the panel: the heading is for screen readers and is the focus fallback
+    const title = h("h3", "st-h sr-only", sec.title);
     title.tabIndex = -1;
-    intro.append(h("span", "mono label st-idx", `${NT.pad(current + 1)} / ${NT.pad(VIS.length)}`), title, h("p", "st-desc", sec.desc));
+    intro.append(title);
+    if (sec.desc) intro.append(h("p", "st-desc", sec.desc));
     panel.append(intro);
     try { sec.render(panel, opts); }
     catch (e) { console.error("settings", e); panel.append(h("p", "st-note", "This section couldn't be shown.")); }
@@ -1770,7 +2298,7 @@
     if (opts.enter) drawer.removeAttribute("data-scrolled");
 
     if (keys.length || inBody) {
-      const usable = (el) => el && !el.disabled && el.getClientRects().length > 0;
+      const usable = (el) => el && !el.disabled && !folded(el) && el.getClientRects().length > 0;
       const target = keys.map(findFk).find(usable) || title;
       target.focus({ preventScroll: true });
       if (target !== title && target.scrollIntoView) target.scrollIntoView({ block: "nearest" });
@@ -1778,8 +2306,8 @@
   }
 
   function focusables() {
-    return [...drawer.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')].filter((el) =>
-      !el.disabled && el.tabIndex >= 0 && !el.closest("[hidden]") && el.getClientRects().length > 0 &&
+    return [...drawer.querySelectorAll('button, input, select, textarea, summary, a[href], [tabindex]:not([tabindex="-1"])')].filter((el) =>
+      !el.disabled && el.tabIndex >= 0 && !el.closest("[hidden]") && !folded(el) && el.getClientRects().length > 0 &&
       getComputedStyle(el).visibility !== "hidden");
   }
 
@@ -1825,6 +2353,7 @@
     clearTimeout(cityTimer);
     citySeq++;
     state.pendingCustom = state.pendingCity = false;
+    state.pending = null;
     delete root.dataset.open;
     document.documentElement.classList.remove("st-lock");
     if (gear) {
@@ -1859,6 +2388,32 @@
   });
 
   /* settings changed elsewhere (other modules, import): redraw the open section */
+  /* Custom loadout: changing any panel by hand (here, on the Home tab or in the tour) is kept as
+     your own mix in profile.custom, and Quick setup moves to "Custom" unless it still matches a preset. */
+  let loadingPreset = 0, loSeg = null;
+  const matches = (sec, L) => !!L && Object.keys(sec).every((k) => (sec[k] === true) === L.on.includes(k));
+  NT.on("settings", ({ path }) => {
+    if (loadingPreset || !(path === "sections" || path.startsWith("sections."))) return;
+    const sec = NT.get("sections") || {};
+    const lo = NT.get("profile.loadout");
+    if (lo !== "custom" && matches(sec, LOADOUTS[lo])) return; // still exactly the preset
+    writing++;
+    try {
+      NT.set("profile.custom", sec);
+      if (lo !== "custom") NT.set("profile.loadout", "custom");
+    } finally { writing--; }
+    if (loSeg) loSeg.set("custom");
+  });
+
+  /* Focus panel turned off (here, in the tour or a loadout): the blocker must stop too, since
+     only the panel's own code mirrors it to chrome.storage.local for background.js */
+  NT.on("settings", ({ path }) => {
+    if (!NT.touches(path, "sections") && !NT.touches(path, "sections.focus")) return;
+    if (NT.get("sections.focus") !== false) return;
+    if (NT.get("focus.block")) { writing++; try { NT.set("focus.block", false); } finally { writing--; } }
+    stopBlocker(true);
+  });
+
   NT.on("settings", ({ path }) => {
     if (!isOpen) return;
     if (NT.touches(path, "sections")) {

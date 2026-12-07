@@ -49,7 +49,7 @@
   font-family: var(--mono); font-size: 10.5px; color: var(--muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.news-src-row[data-s="warn"] .news-src-note { color: var(--warn); }
+.news-src-row[data-s="warn"] .news-src-note { color: var(--warn-ink); }
 .news-src-row[data-s="bad"] .news-src-note { color: var(--bad); }
 .news-src-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
@@ -178,30 +178,27 @@ a.news-lead-t:hover { text-decoration: underline; text-decoration-color: var(--s
 }
 
 /* region sub-filter (Markets: All · India · US · Global) */
-.news .news-sub { display: flex; gap: 4px; margin: -4px 0 12px; animation: rise .4s var(--ease) both; }
-.news .news-subchip {
+.news .news-sub, .mn .news-sub { position: relative; display: flex; gap: 4px; margin: -8px -3px 8px; padding: 4px 3px; overflow-x: auto; scrollbar-width: none; animation: rise .4s var(--ease) both; }
+.news .news-sub::-webkit-scrollbar, .mn .news-sub::-webkit-scrollbar { display: none; }
+.news .news-subchip, .mn .news-subchip {
   font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase;
+  position: relative; z-index: 1; flex: none;
   color: var(--muted); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line);
   transition: color .2s, background .2s, border-color .2s;
 }
-.news .news-subchip:hover { color: var(--ink); border-color: var(--line-strong); }
-.news .news-subchip[aria-pressed="true"] { color: var(--base); background: var(--ink); border-color: var(--ink); }
+.news .news-subchip:hover, .mn .news-subchip:hover { color: var(--ink); border-color: var(--line-strong); }
+.news .news-subchip[aria-pressed="true"], .mn .news-subchip[aria-pressed="true"] { color: var(--base); border-color: transparent; transition: color .2s .12s, border-color .2s; }
 
-/* ───────── Indian market strip (markets.js), above the Markets news ───────── */
-.news-mkt { margin: -2px 0 16px; padding: 12px 14px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); animation: rise .4s var(--ease) both; }
-.news-mkt[hidden] { display: none; }
+/* ───────── Market tiles (watchlist.js) ───────── */
 .mkt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .mkt-state { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
 .mkt-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--subtle); }
-.news-mkt[data-live="true"] .mkt-dot { background: var(--live); box-shadow: 0 0 0 0 color-mix(in oklab, var(--live) 55%, transparent); animation: mkt-pulse 2s var(--ease) infinite; }
+.wl-main[data-live="true"] .mkt-dot { background: var(--live); box-shadow: 0 0 0 0 color-mix(in oklab, var(--live) 55%, transparent); animation: mkt-pulse 2s var(--ease) infinite; }
 @keyframes mkt-pulse { 70% { box-shadow: 0 0 0 6px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
 .mkt-k { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
 .mkt-when { font-family: var(--mono); font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
-.news-mkt[data-live="true"] .mkt-when { color: var(--live); }
-.mkt-src { font-family: var(--mono); font-size: 10.5px; color: var(--subtle); transition: color .2s; }
-.mkt-src:hover { color: var(--ink); }
+.wl-main[data-live="true"] .mkt-when { color: var(--live-ink); }
 
-.mkt-row { list-style: none; margin: 0 -6px; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .mkt-i { min-width: 0; }
 .mkt-i + .mkt-i { border-left: 1px solid var(--line); }
 .mkt-a { display: flex; flex-direction: column; gap: 3px; padding: 2px 12px 3px; border-radius: 8px; color: var(--ink); transition: background .2s; }
@@ -212,7 +209,7 @@ a.news-lead-t:hover { text-decoration: underline; text-decoration-color: var(--s
 .mkt-pct, .mkt-ch { font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mkt-ch { font-weight: 400; opacity: .9; }
 .mkt-p { font-size: 15.5px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mkt-a[data-dir="up"] .mkt-pct, .mkt-a[data-dir="up"] .mkt-ch { color: var(--live); }
+.mkt-a[data-dir="up"] .mkt-pct, .mkt-a[data-dir="up"] .mkt-ch { color: var(--live-ink); }
 .mkt-a[data-dir="down"] .mkt-pct, .mkt-a[data-dir="down"] .mkt-ch { color: var(--bad); }
 .mkt-a[data-dir="flat"] .mkt-pct, .mkt-a[data-dir="flat"] .mkt-ch { color: var(--muted); }
 .mkt-spark { flex: none; width: 46px; height: 18px; overflow: visible; fill: none; }
@@ -220,17 +217,6 @@ a.news-lead-t:hover { text-decoration: underline; text-decoration-color: var(--s
 .mkt-a[data-dir="up"] .mkt-spark .line { stroke: var(--live); }
 .mkt-a[data-dir="down"] .mkt-spark .line { stroke: var(--bad); }
 .mkt-spark .base { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
-.mkt-i.is-sk { display: grid; gap: 7px; padding: 4px 12px; }
-.mkt-sk-a { width: 60%; height: 10px; } .mkt-sk-b { width: 80%; height: 14px; }
-.mkt-fail { grid-column: 1 / -1; padding: 4px 6px; font-size: 12.5px; color: var(--muted); }
 
-@container (max-width: 760px) {
-  .mkt-row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
-  .mkt-i:nth-child(4) { border-left: 0; }
-}
-@container (max-width: 460px) {
-  .mkt-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mkt-i:nth-child(odd) { border-left: 0; } .mkt-i:nth-child(4) { border-left: 1px solid var(--line); }
-}
-@media (prefers-reduced-motion: reduce) { .news-mkt[data-live="true"] .mkt-dot { animation: none; } }
-:root[data-motion="reduced"] .news-mkt[data-live="true"] .mkt-dot { animation: none; }
+@media (prefers-reduced-motion: reduce) { .wl-main[data-live="true"] .mkt-dot { animation: none; } }
+:root[data-motion="reduced"] .wl-main[data-live="true"] .mkt-dot { animation: none; }

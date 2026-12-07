@@ -13,6 +13,7 @@
   const host = orig ? orig.hostname.replace(/^www\./, "") : "";
   let focus = null, block = null;
 
+  const listedNow = () => !!host && !!block && Array.isArray(block.sites) && block.sites.some((d) => host === d || host.endsWith("." + d));
   function blockedNow() {
     if (!block || !block.on || !host) return !!block && !!block.on;
     const listed = (block.sites || []).some((d) => host === d || host.endsWith("." + d));
@@ -24,7 +25,9 @@
     const why = $("blocked-why"), left = $("blocked-left"), open = $("blocked-open");
     const name = host || "This site";
     const on = blockedNow();
-    open.hidden = on || !orig;
+    $("blocked-url").textContent = orig ? orig.href : "";
+    // only offer a site that is on the user's own list; any web page can link here with any ?u=
+    open.hidden = on || !orig || !listedNow();
     if (!on) { why.textContent = `${name} isn't blocked any more.`; left.textContent = ""; return; }
     if (block && block.mode === "always") { why.textContent = `${name} is blocked in Foyer.`; left.textContent = ""; return; }
     why.textContent = `${name} is blocked while you focus.`;

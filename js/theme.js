@@ -26,11 +26,12 @@
     }
   } catch { /* corrupt settings: fall back to defaults */ }
 
-  /* Light text on a dark accent, dark text on a light one. */
+  /* Black or white text on the accent, whichever has the higher WCAG contrast ratio. */
   function onColor(hex) {
     const n = parseInt(hex.slice(1), 16);
     const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#111111" : "#ffffff";
+    const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return 1.05 / (L + 0.05) >= (L + 0.05) / 0.05 ? "#ffffff" : "#111111";
   }
   function apply(t, m, a) {
     if (t) theme = MODES.includes(t) || Object.prototype.hasOwnProperty.call(THEMES, t) ? t : "system";

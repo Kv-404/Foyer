@@ -39,7 +39,7 @@
   position: relative; z-index: 1;
   display: flex; align-items: center; gap: 12px;
   height: var(--search-h);
-  padding: 0 12px 0 18px;
+  padding: 0 10px 0 18px;
   border-radius: 999px;
   background: var(--card);
   border: 1px solid var(--line);
@@ -50,7 +50,7 @@
 .search-bar:hover { border-color: var(--line-strong); }
 .search[data-focus="true"] .search-bar {
   transform: translateY(-2px) scale(1.008);
-  border-color: var(--line);
+  border-color: var(--control-line);
   box-shadow: var(--shadow-lg);
 }
 
@@ -115,7 +115,28 @@
 .search-input:focus-visible { outline: none; }
 .search-input::placeholder { color: var(--subtle); font-weight: 400; opacity: 1; }
 
-/* right hint: "/" when idle, "↵" when there is something to open */
+/* the drawn placeholder (search.js): text, then "· press /" while the bar isn't focused */
+.search-field { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; }
+.search-field .search-input { width: 100%; }
+.search-ph {
+  position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; pointer-events: none;
+  font: 400 15.5px/1 var(--sans); letter-spacing: -0.01em; color: var(--subtle); white-space: nowrap; overflow: hidden;
+  transition: opacity .18s var(--ease);
+}
+.search-ph-t { overflow: hidden; text-overflow: ellipsis; }
+.search-ph-key { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; transition: opacity .25s var(--ease); }
+.search-ph-key[hidden] { display: none; }
+.search-ph-key kbd {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px;
+  font-family: var(--mono); font-size: 11px; line-height: 1; color: var(--muted);
+  border: 1px solid var(--line); border-radius: 6px;
+}
+.search[data-value="true"] .search-ph { opacity: 0; transition-duration: 0s; }
+.search[data-focus="true"] .search-ph-key { opacity: 0; }
+.search[data-ask="true"] .search-ph { color: var(--ink); opacity: .55; }
+@media (hover: none) { .search-ph-key { display: none; } }
+
+/* (old right-hand "/" and "↵" keys, no longer used) */
 .search-hint {
   display: grid; place-items: center; flex: none;
   min-width: 34px; height: 34px;
@@ -272,7 +293,7 @@
 /* ───────── Ask AI chip (search.js) ───────── */
 .search-ai {
   flex: none; display: inline-flex; align-items: center; gap: 5px;
-  height: 26px; padding: 0 10px 0 8px; margin-right: 6px; border-radius: 999px;
+  height: 28px; padding: 0 11px 0 9px; margin-right: 0; border-radius: 999px;
   font-size: 11.5px; color: var(--muted); border: 1px solid var(--line);
   transition: background .2s, color .2s, border-color .2s;
 }

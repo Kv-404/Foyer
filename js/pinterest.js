@@ -26,6 +26,13 @@
     return { page: base + "/", feed, name: parts[parts.length - 1].replace(/[-_]+/g, " ") };
   };
 
+  /* a pin page on pinterest.<tld> (country sites included), checked on the parsed host, not the text */
+  function isPinLink(link) {
+    try {
+      const u = new URL(link);
+      return u.protocol === "https:" && /^(?:[a-z0-9-]+\.)*pinterest\.[a-z]{2,3}(?:\.[a-z]{2})?$/i.test(u.hostname) && u.pathname.startsWith("/pin/");
+    } catch { return false; }
+  }
   async function loadBoard(b) {
     const f = NT.pinFeed(b.url);
     if (!f) return [];
@@ -40,7 +47,7 @@
       out.push({
         img: m[0].replace(/\/(?:\d+x)\//, "/474x/"),
         thumb: m[0].replace(/\/(?:\d+x|originals)\//, "/236x/"),
-        url: link && /^https:\/\/([a-z]+\.)?pinterest\.[a-z.]+\/pin\//i.test(link) ? link : f.page,
+        url: link && isPinLink(link) ? link : f.page,
         title: ((it.querySelector("title") || {}).textContent || "").trim().slice(0, 140),
         t, board: b.name || f.name,
       });
@@ -56,6 +63,7 @@
     return pins.filter((p) => !seen.has(p.img) && seen.add(p.img)).sort((a, b) => b.t - a.t).slice(0, 90);
   }
 
+  const statusDiv = (text) => { const d = el("div", "empty", text); d.setAttribute("role", "status"); return d; };
   let box = null, data = null;
   /* cache key changes whenever the board list does */
   const key = () => {
@@ -73,7 +81,38 @@
     img.src = src;
     return img;
   }
-  function render() {
+  /* Board switcher: All, then each board, with the rubber pill. The choice is kept on this device. */
+  let sel = NT.store.get("pinterest.board") || "", chipRow = null, chipInk = null, chipRub = null, chipSig = "";
+  function boardRow(names) {
+    if (!chipRow) {
+      chipRow = el("div", "pn-boards");
+      chipRow.setAttribute("role", "group");
+      chipRow.setAttribute("aria-label", "Board");
+      chipInk = el("span", "chip-ink");
+      chipInk.setAttribute("aria-hidden", "true");
+      chipRub = NT.rubber(chipInk, chipRow);
+    }
+    const keys = ["", ...names];
+    const sig = keys.join("\u0000");
+    let pick = null;
+    chipRow.replaceChildren(chipInk, ...keys.map((n) => {
+      const b = el("button", "news-subchip pn-chip", n || "All");
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(n === sel));
+      if (n === sel) pick = b;
+      b.addEventListener("click", () => {
+        if (n === sel) return;
+        sel = n;
+        NT.store.set("pinterest.board", n);
+        render(true);
+      });
+      return b;
+    }));
+    const same = sig === chipSig;
+    chipSig = sig;
+    return () => chipRub.to(pick, !same); // after it's in the page
+  }
+  function render(swap) {
     if (!box) return;
     const boards = NT.get("pinterest.boards") || [];
     const head = el("div", "pn-head");
@@ -82,18 +121,25 @@
     edit.type = "button";
     edit.onclick = () => { NT.sheet.close(); NT.settings && NT.settings.open("pinterest"); };
     head.append(h, el("span", "pn-meta mono", boards.length ? `${boards.length} board${boards.length === 1 ? "" : "s"}` : ""), edit);
-    if (!boards.length) { box.replaceChildren(head, el("div", "empty", "Add a public Pinterest board in Settings → Pinterest to see it here.")); return; }
-    if (!data) { box.replaceChildren(head, el("div", "empty", "Loading pins…")); return; }
-    if (!data.length) { box.replaceChildren(head, el("div", "empty", "No pins found. Is the board public?")); return; }
+    if (!boards.length) { box.replaceChildren(head, statusDiv("Add a public Pinterest board in Settings → Pinterest to see it here.")); return; }
+    if (!data) { box.replaceChildren(head, statusDiv("Loading pins…")); return; }
+    if (!data.length) { box.replaceChildren(head, statusDiv("No pins found. Is the board public?")); return; }
+    // boards in your order, then any the feed named differently
+    const names = [...new Set([...boards.map((b) => b.name).filter(Boolean), ...data.map((p) => p.board).filter(Boolean)])].filter((n) => data.some((p) => p.board === n));
+    if (sel && !names.includes(sel)) sel = "";
+    const place = names.length > 1 ? boardRow(names) : null;
+    const shown = sel ? data.filter((p) => p.board === sel) : data;
     const grid = el("div", "pn-grid");
-    for (const p of data) {
+    for (const p of shown) {
       const a = NT.link(p.url, "pn-pin");
       a.title = p.title || p.board;
       a.append(pinImg(p.img));
       if (p.title) a.append(el("span", "pn-cap", p.title));
       grid.append(a);
     }
-    box.replaceChildren(head, grid);
+    box.replaceChildren(head, ...(place ? [chipRow] : []), grid);
+    if (place) place();
+    if (swap && !NT.calm() && grid.animate) grid.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
   }
   async function refresh() {
     if (!(NT.get("pinterest.boards") || []).length) { data = []; render(); NT.report("pinterest", null); return; }

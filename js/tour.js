@@ -150,7 +150,7 @@
       b.append(g);
     },
     sites(b) {
-      b.append(el("h2", null, "Your sites"), el("p", null, "Tap to add them as tiles. Keys 1 to 9 open the first nine. Add as many as you like; swipe for more."));
+      b.append(el("h2", null, "Your sites"), el("p", null, "Tap to add them as tiles. Keys 1 to 7 open them; 8 and 9 turn the page. Add as many as you like."));
       const g = el("div", "tour-chips");
       for (const p of POPULAR) g.append(chip(p.label, d.pins.some((x) => sameUrl(x, p)), () => toggleIn(d.pins, { ...p }, sameUrl), p.url));
       for (const p of d.pins.filter((x) => !POPULAR.some((q) => sameUrl(q, x)))) g.append(chip(p.label, true, () => toggleIn(d.pins, p, sameUrl), p.url));
@@ -242,7 +242,7 @@
     done(b) {
       b.append(el("h2", null, "All set."), el("p", null, "A few keys worth knowing:"));
       const ul = el("ul", "tour-tips");
-      const tips = [["/", "Search from anywhere"], ["⇧↵", "Ask your AI instead of searching"], ["1–9", "Open your first nine sites"], [",", "Settings: loadouts, panels, everything"]];
+      const tips = [["/", "Search from anywhere"], ["⇧↵", "Ask your AI instead of searching"], ["1–7", "Open a site · 8 and 9 turn the page"], [",", "Settings: loadouts, panels, everything"]];
       if (d.sections.focus) tips.splice(3, 0, ["F", "Start a focus session"]);
       for (const [k, t] of tips) { const li = el("li"); li.append(el("kbd", null, k), document.createTextNode(t)); ul.append(li); }
       b.append(ul);

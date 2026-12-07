@@ -1,5 +1,7 @@
 /* Foyer — news, inside the news sheet (#news). RSS/Atom feeds plus Hacker News, Lobsters and dev.to.
    Default view "All": one interleaved feed across every enabled category; chips filter to one.
+   The Markets category is not shown here: its news lives in the Markets sheet (NT.marketNews),
+   under the watchlist, and loads only while the Markets panel is on.
    Feeds are untrusted: XML/HTML is parsed with DOMParser (inert, never executed) and
    rendered with textContent only. Every href goes through NT.safeUrl (via cleanUrl / NT.link).
    Most feeds send no CORS headers, so they only load while the browser grants Foyer its host
@@ -18,7 +20,7 @@
   const ALL = "all";                   // the merged view (also the value stored in news.tab)
   /* sub-filter for categories whose feeds carry a region (Markets: India · US · Global) */
   const REGIONS = { india: "India", us: "US", global: "Global" };
-  let sub = (() => { const v = NT.store.get("news.sub"); return REGIONS[v] ? v : ALL; })();
+  let sub = (() => { const v = NT.store.get("news.sub"); return Object.prototype.hasOwnProperty.call(REGIONS, v) ? v : ALL; })();
   let subRow = null;
   const ALL_CAP = 40;                  // items in the merged view
   const SHOW = 16;                     // items shown before "More", when they fit the sheet
@@ -120,11 +122,9 @@
   function parseXML(text) {
     text = String(text).replace(/^\uFEFF/, "").trimStart();
     // refuse internal DTD subsets (entity declarations, "billion laughs"); plain <!DOCTYPE rss ...> is fine.
-    // Check the whole prolog (everything before the root element), however long it is.
-    const bare = text.slice(0, 200_000).replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g, ""); // a "<x" in a comment/PI is not the root
-    const rootAt = bare.search(/<[A-Za-z_]/);
-    if (rootAt < 0) throw new Error("unreadable feed");
-    if (/<!DOCTYPE[^>]*\[|<!ENTITY/i.test(bare.slice(0, rootAt))) throw new Error("feed declares entities");
+    // Scan the raw text, nothing stripped: removing comments/PIs first can be fooled by "<?" inside a quoted DOCTYPE id.
+    if (!/<[A-Za-z_]/.test(text)) throw new Error("unreadable feed");
+    if (/<!DOCTYPE[^>]*\[|<!ENTITY/i.test(text)) throw new Error("feed declares entities");
     let doc = parse(text, "application/xml");
     if (broken(doc)) {
       // the usual culprit: bare "&" or HTML-only entities (&nbsp;) in XML
@@ -300,9 +300,12 @@
     const code = NT.get("profile.country");
     const C = typeof NT_COUNTRIES === "object" && code && Object.prototype.hasOwnProperty.call(NT_COUNTRIES, code) ? NT_COUNTRIES[code] : null;
     if (!C || NT.get("news.local") === false) return null;
-    return { id: "local", label: C.name, on: true, feeds: [{ name: "Google News", url: "https://news.google.com/rss?" + C.gn, type: "rss" }, ...(C.feeds || [])] };
+    const mine = NT.get("news.localFeeds");
+    const saved = mine && typeof mine === "object" && Array.isArray(mine[code]) ? mine[code] : null;
+    return { id: "local", label: C.name, on: true, feeds: saved || [{ name: "Google News", url: "https://news.google.com/rss?" + C.gn, type: "rss" }, ...(C.feeds || [])] };
   }
-  function readCats() {
+  /* every enabled category, Markets included (see readCats / marketCat) */
+  function readAllCats() {
     const raw = NT.get("news.categories");
     const seen = new Set();
     const local = localCat();
@@ -319,6 +322,11 @@
       return { key, id: typeof c.id === "string" ? c.id : null, label: plain(c.label, 24) || String(c.id || "News"), feeds };
     });
   }
+  const isMarkets = (c) => !!c && c.id === "markets";
+  /* the News sheet: everything but Markets */
+  const readCats = () => readAllCats().filter((c) => !isMarkets(c));
+  /* the Markets sheet's news, only while the Markets panel is on */
+  const marketCat = () => (NT.get("sections.stocks") ? readAllCats().find(isMarkets) || null : null);
   /* One-time upgrade of saved settings: Science left the defaults, and "All" is the new default view.
      A Science category is dropped only if it still holds nothing but the stock feeds. */
   const OLD_SCIENCE = ["https://www.quantamagazine.org/feed/", "https://www.sciencedaily.com/rss/top/science.xml", "https://www.sciencenews.org/feed"];
@@ -377,6 +385,7 @@
     ver++;
     renderSoon();
     reportSoon();
+    mRenderSoon();
   }
   function loadFeed(f, force) {
     const k = fkey(f), s = fs(k);
@@ -414,6 +423,12 @@
   }
   /* every enabled feed once, even if it sits in two categories */
   function allFeeds() {
+    const seen = new Set(), out = [];
+    for (const c of [...cats, ...(mcat ? [mcat] : [])]) for (const f of c.feeds) { const k = fkey(f); if (!seen.has(k)) { seen.add(k); out.push(f); } }
+    return out;
+  }
+  /* the News sheet's own feeds (for the brief's headline) */
+  function viewAllFeeds() {
     const seen = new Set(), out = [];
     for (const c of cats) for (const f of c.feeds) { const k = fkey(f); if (!seen.has(k)) { seen.add(k); out.push(f); } }
     return out;
@@ -506,7 +521,7 @@
   let reportTimer = 0, reportSig = "";
   function reportSoon() { clearTimeout(reportTimer); reportTimer = setTimeout(report, 300); }
   function report() {
-    const feeds = allFeeds();
+    const feeds = viewAllFeeds();
     const settled = feeds.filter((f) => peek(f).settled || peek(f).items).length;
     if (settled < feeds.length && Date.now() - loadStarted < SETTLE_MS) return; // don't flash a lesser headline first
     const heads = tops().map(({ c, x }) => ({ category: c.label, title: x.title, url: x.url, source: x.source }));
@@ -517,13 +532,13 @@
   }
 
   /* ───────── DOM ───────── */
-  let root, head, titleEl, tablist, ink, meta, srcBox, panel, mktBox = null, moreB = null;
+  let root, head, titleEl, tablist, ink, rub, meta, srcBox, panel, moreB = null;
+  let subInk = null, subRub = null, subSig = "";
   let tabs = [], tabKeys = [];
-  let cats = [], active = null, selfSet = false;
+  let cats = [], mcat = null, active = null, selfSet = false;
   let expanded = false, srcOpen = false;
   let panelSig = "", panelKind = "", panelView = "", leadN = 0, viewLen = 0;
-  const mq = matchMedia("(prefers-reduced-motion: reduce)");
-  const reduced = () => mq.matches || document.documentElement.dataset.motion === "reduced";
+  const reduced = NT.calm;
   const shown = () => !!root && root.getClientRects().length > 0; // the sheet is display:none while closed
   const curCat = () => cats.find((c) => c.key === active) || null;
   const validKey = (k) => (k === ALL && cats.length > 1) || cats.some((c) => c.key === k);
@@ -553,6 +568,7 @@
     ink = el("span", "tab-ink");
     ink.setAttribute("aria-hidden", "true");
     tablist.append(ink);
+    rub = NT.rubber(ink);
     meta = el("button", "mono label news-meta");
     meta.type = "button";
     meta.setAttribute("aria-controls", "news-sources");
@@ -563,14 +579,16 @@
     subRow.setAttribute("role", "group");
     subRow.setAttribute("aria-label", "Region");
     subRow.hidden = true;
+    subInk = el("span", "chip-ink");
+    subInk.setAttribute("aria-hidden", "true");
+    subRub = NT.rubber(subInk, subRow);
     srcBox = el("div", "news-sources");
     srcBox.id = "news-sources";
     srcBox.hidden = true;
     panel = el("div", "news-panel still");
     panel.id = "news-panel";
     panel.setAttribute("role", "tabpanel");
-    mktBox = NT.markets ? NT.markets.mount() : null;   // Indian indices, above the Markets news
-    root.append(head, subRow, ...(mktBox ? [mktBox] : []), srcBox, panel);
+    root.append(head, subRow, srcBox, panel);
 
     tablist.addEventListener("keydown", (e) => {
       const i = tabs.indexOf(document.activeElement);
@@ -607,25 +625,19 @@
     titleEl.textContent = cats.length === 1 ? cats[0].label : "News";
     syncTabs(true);
   }
-  /* the market strip shows on the Markets tab, for all regions or India */
-  function syncMarkets() {
-    if (!mktBox) return;
-    const c = active === ALL ? null : curCat();
-    const on = !!c && c.id === "markets" && (sub === ALL || sub === "india");
-    if (on === !mktBox.hidden) return;
-    NT.markets.show(on);
-    if (shown()) requestAnimationFrame(fit);
-  }
   function renderSub() {
-    syncMarkets();
     const regs = active === ALL ? [] : regionsOf(curCat());
     subRow.hidden = regs.length < 2;
     if (subRow.hidden) return;
     if (sub !== ALL && !regs.includes(sub)) sub = ALL;
-    subRow.replaceChildren(...[ALL, ...Object.keys(REGIONS).filter((r) => regs.includes(r))].map((r) => {
+    const keys = [ALL, ...Object.keys(REGIONS).filter((r) => regs.includes(r))];
+    const sig = keys.join(",");
+    let pick = null;
+    subRow.replaceChildren(subInk, ...keys.map((r) => {
       const b = el("button", "news-subchip", r === ALL ? "All" : REGIONS[r]);
       b.type = "button";
       b.setAttribute("aria-pressed", String(r === sub));
+      if (r === sub) pick = b;
       b.addEventListener("click", () => {
         if (r === sub) return;
         sub = r;
@@ -637,6 +649,8 @@
       });
       return b;
     }));
+    subRub.to(pick, sig !== subSig); // same chips: the pill travels; a new set: it starts in place
+    subSig = sig;
   }
   function syncTabs(instant) {
     renderSub();
@@ -652,12 +666,8 @@
   }
   function moveInk(instant) {
     const t = tabs[tabKeys.indexOf(active)];
-    if (!t || !t.offsetWidth) { ink.hidden = !t; return; } // hidden sheet: measured again when it opens
-    ink.hidden = false;
-    if (instant) ink.classList.add("instant");
-    ink.style.width = t.offsetWidth + "px";
-    ink.style.transform = `translateX(${t.offsetLeft}px)`;
-    if (instant) { void ink.offsetWidth; ink.classList.remove("instant"); }
+    rub.to(t, instant);
+    if (!t || !t.offsetWidth) return; // hidden sheet: measured again when it opens
     const l = t.offsetLeft, r = l + t.offsetWidth, sl = tablist.scrollLeft, w = tablist.clientWidth;
     const behavior = instant || reduced() ? "auto" : "smooth";
     if (l < sl + 8) tablist.scrollTo({ left: Math.max(0, l - 8), behavior });
@@ -766,11 +776,12 @@
   }
 
   /* ───────── pieces ───────── */
-  function emptyState(text) { return el("div", "news-empty", text); }
+  function emptyState(text) { const d = el("div", "news-empty", text); d.setAttribute("role", "status"); return d; }
   function failState() {
     const feeds = viewFeeds().map(({ f }) => f);
     const blocked = feeds.filter((f) => peek(f).fail === BLOCKED);
     const box = el("div", "news-empty");
+      box.setAttribute("role", "status");
     box.append(el("p", null, blocked.length
       ? "The browser isn't letting Foyer read these news sites."
       : "Couldn't load news. Check your connection, then try again."));
@@ -962,6 +973,124 @@
     srcBox.replaceChildren(ul, foot);
   }
 
+
+  /* ───────── market news (the Markets sheet, under the watchlist) ─────────
+     The saved Markets category's feeds, merged like a News tab, with its region chips. */
+  let mBox = null, mHead = null, mSubRow = null, mList = null, mTimer = 0, mSig = "", mMore = false;
+  let mInk = null, mRub = null, mChipSig = "";
+  let msub = (() => { const v = NT.store.get("news.msub"); return REGIONS[v] ? v : ALL; })();
+  const M_SHOW = 8;
+  function mView() {
+    if (!mcat) return null;
+    if (msub === ALL || !mcat.feeds.some((f) => f.region === msub)) return mcat;
+    return { key: mcat.key + "/" + msub, id: mcat.id, label: mcat.label, feeds: mcat.feeds.filter((f) => f.region === msub) };
+  }
+  function mRenderSoon() { clearTimeout(mTimer); mTimer = setTimeout(mRender, 60); }
+  function mItem(it) {
+    const r = el("div", "news-item");
+    const body = el("div", "news-body");
+    const a = NT.link(it.url, "news-t", it.title);
+    if (it.summary) a.title = it.summary;
+    const m = el("span", "news-m");
+    m.append(el("span", "news-name", it.source));
+    const t = timeEl(it.t);
+    if (t) m.append(el("span", "news-dot", "·"), t);
+    body.append(a, m);
+    r.append(icon(it), body);
+    return r;
+  }
+  function mRender() {
+    if (!mBox) return;
+    mBox.hidden = !mcat;
+    if (!mcat) return;
+    const regs = regionsOf(mcat);
+    if (msub !== ALL && !regs.includes(msub)) msub = ALL;
+    mSubRow.hidden = regs.length < 2;
+    if (!mSubRow.hidden) {
+      const keys = [ALL, ...Object.keys(REGIONS).filter((r) => regs.includes(r))];
+      const sig = keys.join(",");
+      let pick = null;
+      mSubRow.replaceChildren(mInk, ...keys.map((r) => {
+        const b = el("button", "news-subchip", r === ALL ? "All" : REGIONS[r]);
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(r === msub));
+        if (r === msub) pick = b;
+        b.addEventListener("click", () => { if (r === msub) return; msub = r; mMore = false; NT.store.set("news.msub", r); mSig = ""; mRender(); });
+        return b;
+      }));
+      mRub.to(pick, sig !== mChipSig);
+      mChipSig = sig;
+    }
+    const v = mView();
+    const feeds = v.feeds;
+    if (!feeds.length) { mSig = "none"; mList.replaceChildren(emptyState("No market news feeds. Add some in Settings → Markets.")); return; }
+    const items = catList(v);
+    if (!items.length) {
+      const busy = feeds.some((f) => peek(f).busy || !peek(f).settled);
+      const blocked = feeds.filter((f) => peek(f).fail === BLOCKED);
+      const sig = "e:" + busy + ":" + blocked.length;
+      if (sig === mSig) return;
+      mSig = sig;
+      if (busy) { mList.replaceChildren(emptyState("Loading market news…")); return; }
+      const box = el("div", "news-empty");
+      box.setAttribute("role", "status");
+      box.append(el("p", null, blocked.length ? "The browser isn't letting Foyer read these news sites." : "Couldn't load market news."));
+      const row = el("div", "news-actions");
+      if (blocked.length) row.append(allowBtn(blocked));
+      row.append(retryBtn(feeds.filter((f) => peek(f).fail)));
+      box.append(row);
+      mList.replaceChildren(box);
+      return;
+    }
+    const sig = v.key + "|" + mMore + "|" + items.map((x) => `${x.url}@${NT.ago(x.t)}`).join("|");
+    if (sig === mSig) return;
+    mSig = sig;
+    const grid = el("div", "news-grid mn-grid");
+    items.slice(0, mMore ? items.length : M_SHOW).forEach((it) => grid.append(mItem(it)));
+    const out = [grid];
+    if (items.length > M_SHOW) {
+      const b = el("button", "text-btn mn-more", mMore ? "Less" : `${items.length - M_SHOW} more`);
+      b.type = "button";
+      b.addEventListener("click", () => { mMore = !mMore; mSig = ""; mRender(); });
+      out.push(b);
+    }
+    mList.replaceChildren(...out);
+  }
+  NT.marketNews = {
+    /* the section watchlist.js puts in the Markets sheet */
+    mount() {
+      if (mBox) return mBox;
+      if (!panel) {
+        // the News panel is off: market news still loads, on its own
+        mcat = marketCat();
+        loadAll(false);
+        NT.on("settings", ({ path }) => {
+          if (panel || !(path === "sections" || path === "sections.stocks" || NT.touches(path, "news"))) return;
+          mcat = marketCat();
+          mSig = "";
+          mRenderSoon();
+          loadAll(false);
+        });
+      }
+      mBox = el("section", "mn");
+      mBox.setAttribute("aria-label", "Market news");
+      mHead = el("div", "mkt-head mn-head");
+      mHead.append(el("span", "mkt-k", "Market news"));
+      mSubRow = el("div", "news-sub mn-sub");
+      mInk = el("span", "chip-ink");
+      mInk.setAttribute("aria-hidden", "true");
+      mRub = NT.rubber(mInk, mSubRow);
+      mChipSig = "";
+      mSubRow.setAttribute("role", "group");
+      mSubRow.setAttribute("aria-label", "Region");
+      mList = el("div", "mn-list");
+      mBox.append(mHead, mSubRow, mList);
+      mRender();
+      return mBox;
+    },
+    load: (force) => loadAll(!!force),
+  };
+
   /* ───────── settings reactions ───────── */
   function pickActive() {
     if (cats.length <= 1) return cats[0] ? cats[0].key : null;
@@ -972,6 +1101,8 @@
   }
   function rebuild() {
     cats = readCats();
+    mcat = marketCat();
+    mRenderSoon();
     active = pickActive();
     allMemo = null;
     buildTabs();
@@ -980,8 +1111,16 @@
     loadAll(false);
     reportSoon();
   }
+  const secNow = () => [NT.get("sections.news"), NT.get("sections.stocks")].join();
+  let secSig = "";
   function onSettings({ path, value }) {
     if (path === "profile.country") path = "news.local"; // the Local tab follows the country
+    if (path === "sections" || path === "sections.stocks") { // market news follows the Markets panel; other section writes change nothing here
+      const now = secNow();
+      if (now === secSig) return;
+      secSig = now;
+      path = "news.categories";
+    }
     if (!root || !NT.touches(path, "news")) return;
     if (path === "news.tab") {
       if (selfSet) return;
@@ -1003,10 +1142,12 @@
       migrateRegions();
       build();
       cats = readCats();
+      mcat = marketCat();
       active = pickActive();
       buildTabs();
       renderPanel(true);
       loadAll(false);
+      secSig = secNow();
       NT.on("settings", onSettings);
       // the sheet is display:none until opened, so measure the tab ink and fit the list then
       NT.on("sheet", ({ id, open }) => {
@@ -1027,7 +1168,6 @@
     },
     refresh() {
       if (!panel) return;
-      if (NT.markets) NT.markets.refresh();
       return loadAll(true);
     },
   });

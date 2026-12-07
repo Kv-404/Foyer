@@ -94,8 +94,8 @@
 .rp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .rp-name { min-width: 0; font-size: 13.5px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rp-word { flex: none; font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--subtle); }
-.rpop[data-s="live"] .rp-word { color: var(--live); }
-.rpop[data-s="warn"] .rp-word { color: var(--warn); }
+.rpop[data-s="live"] .rp-word { color: var(--live-ink); }
+.rpop[data-s="warn"] .rp-word { color: var(--warn-ink); }
 .rpop[data-s="bad"] .rp-word { color: var(--bad); }
 .rp-sub { margin-top: 3px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rp-stats {
@@ -105,7 +105,7 @@
 .rp-stat { display: grid; gap: 3px; min-width: 0; }
 .rp-k { font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--subtle); }
 .rp-v { font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
-.rp-v[data-s="warn"] { color: var(--warn); }
+.rp-v[data-s="warn"] { color: var(--warn-ink); }
 .rp-v[data-s="bad"] { color: var(--bad); }
 .rpop .mon-ticks { margin-top: 10px; height: 13px; }
 .rp-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
@@ -146,7 +146,7 @@
 .mon-bhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 6px; min-height: 18px; }
 .mon-bhead h3 { margin: 0; font-weight: 400; }
 .mon-count { white-space: nowrap; transition: color .4s var(--ease); }
-.mon-count[data-s="warn"] { color: var(--warn); }
+.mon-count[data-s="warn"] { color: var(--warn-ink); }
 .mon-count[data-s="bad"] { color: var(--bad); }
 
 /* ═════════ status sheet ═════════ */
@@ -157,7 +157,7 @@
 .mon-lead { min-width: 0; }
 .mon-title, .gh-title { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -0.025em; line-height: 1.1; }
 .mon-mood { margin: 5px 0 0; font-size: 13.5px; color: var(--muted); transition: color .4s var(--ease); }
-.mon-mood[data-s="warn"] { color: var(--warn); }
+.mon-mood[data-s="warn"] { color: var(--warn-ink); }
 .mon-mood[data-s="bad"] { color: var(--bad); }
 .mon-stats, .gh-sum {
   margin: 0; flex: none; font-family: var(--mono); font-size: 10.5px; letter-spacing: .04em;
@@ -187,7 +187,7 @@
 .mon-num { font-family: var(--mono); font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--ink); text-align: right; white-space: nowrap; transition: color .4s var(--ease); }
 .mon-pct { color: var(--muted); }
 .mon-ago { color: var(--subtle); font-size: 10.5px; }
-.mon-code[data-s="warn"], .mon-ms[data-s="slow"] { color: var(--warn); }
+.mon-code[data-s="warn"], .mon-ms[data-s="slow"] { color: var(--warn-ink); }
 .mon-code[data-s="down"], .mon-ms[data-s="down"] { color: var(--bad); }
 .mon-ms[data-s="down"] { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; }
 #status .dot { transition: background-color .5s var(--ease); }
@@ -200,7 +200,7 @@
   max-width: 14ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--subtle);
 }
-.mon-state[data-s="warn"] { color: var(--warn); }
+.mon-state[data-s="warn"] { color: var(--warn-ink); }
 .mon-state[data-s="bad"] { color: var(--bad); }
 
 /* Localhost: every configured port as a chip */
@@ -210,7 +210,7 @@
 .mon-chips .chip:not(.up) .dot { background: var(--line-strong); }
 .mon-chips a.chip.up:hover { border-color: color-mix(in oklab, var(--live) 70%, var(--line)); }
 .mon-chip-state { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--subtle); }
-.mon-chips .chip.up .mon-chip-state { color: var(--live); }
+.mon-chips .chip.up .mon-chip-state { color: var(--live-ink); }
 
 /* ═════════ github sheet ═════════ */
 .gh-lead { display: flex; align-items: baseline; gap: 12px; min-width: 0; }

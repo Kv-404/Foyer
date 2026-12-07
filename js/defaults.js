@@ -27,7 +27,7 @@ const NT_AI = {
 const NT_DEFAULTS = {
   version: 2,
 
-  profile: { name: "", loadout: "", country: "" },   // loadout: key of NT_LOADOUTS; country: key of NT_COUNTRIES ("" = guess)
+  profile: { name: "", loadout: "", country: "", custom: null },   // loadout: key of NT_LOADOUTS or "custom"; country: key of NT_COUNTRIES ("" = guess); custom: { section: on } as you last set it
 
   appearance: {
     theme: "system",      // system | light | dark | ultra | a key of NT_THEMES
@@ -69,12 +69,13 @@ const NT_DEFAULTS = {
   pinterest: { boards: [] },   // { name, url: "https://www.pinterest.com/user/board/" }
 
   /* Stock watchlist (watchlist.js). Yahoo Finance symbols, e.g. "AAPL", "^NSEI", "BTC-USD". */
-  stocks: { symbols: [], tape: true },   // tape: scrolling ticker along the bottom edge
+  stocks: { symbols: [], tape: true, names: null },   // tape: scrolling ticker along the bottom edge; names: { symbol: name }, saved when found by search (null slot: kept whole)
 
   search: {
     engine: "brave",      // key of NT_ENGINES
     custom: "",           // https URL containing %s, used when engine = custom
     suggestions: true,    // ask the engine for suggestions while typing
+    history: false,       // also suggest pages from browser history (optional "history" permission, read on this device only)
     focus: true,          // a new tab starts in Foyer's search bar, not the browser's address bar (see focus.js)
     ai: "claude",         // key of NT_AI, or "off": the "Ask AI" row and mode in the search bar
   },
@@ -105,6 +106,7 @@ const NT_DEFAULTS = {
   news: {
     tab: "all",
     local: true,          // a "Local" tab for profile.country (Google News + local feeds)
+    localFeeds: null,     // { country code: [feeds] } once you edit a country's Local feeds; else the built-in list
     perCategory: 20,      // items kept per category (the merged view interleaves them)
     categories: [
       { id: "world", label: "World", on: true, feeds: [

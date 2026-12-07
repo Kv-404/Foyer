@@ -37,6 +37,8 @@
     if (typeof t !== "string") return null;
     t = t.trim();
     if (!t.includes("%s") || t.length > 1024) return null;
+    const auth = /^https:\/\/[^/?#]*/i.exec(t);
+    if (!auth || auth[0].includes("%s")) return null; // %s only in the path, query or fragment, never the host
     try {
       const u = new URL(t.split("%s").join("q"));
       if (u.protocol !== "https:" || u.username || u.password || !u.hostname) return null;
@@ -205,6 +207,66 @@
     return [];
   }
 
+  /* ───────── history (optional; chrome.history, read on this device, never sent) ───────── */
+  const MAX_HIST = 3;
+  let hist = { q: "", list: [] }, histSeq = 0;
+  let histGranted = true; // false once the browser says the optional "history" permission is gone
+  const histOn = () => !!(NT.get("search.history") && histGranted && NT.isExt && chrome.history && chrome.history.search);
+  const histRevoked = () => { histGranted = false; if (NT.get("search.history")) NT.set("search.history", false); hist = { q: "", list: [] }; };
+  if (NT.isExt && chrome.permissions) {
+    try {
+      if (NT.get("search.history") && chrome.permissions.contains) {
+        chrome.permissions.contains({ permissions: ["history"] }).then((ok) => { if (!ok) histRevoked(); }, () => {});
+      }
+      if (chrome.permissions.onRemoved) chrome.permissions.onRemoved.addListener((p) => { if (p && p.permissions && p.permissions.includes("history")) histRevoked(); });
+      if (chrome.permissions.onAdded) chrome.permissions.onAdded.addListener((p) => { if (p && p.permissions && p.permissions.includes("history")) histGranted = true; });
+    } catch { /* keep going without the check */ }
+  }
+  let histTimer = 0;
+  function scheduleHist(q) {
+    clearTimeout(histTimer);
+    ++histSeq;
+    if (!q || !histOn()) { hist = { q: "", list: [] }; return; }
+    histTimer = setTimeout(() => runHist(q), 100);
+  }
+  function runHist(q) {
+    if (!histOn()) return;
+    const my = ++histSeq;
+    let res;
+    try { res = chrome.history.search({ text: q.slice(0, 200), startTime: 0, maxResults: 40 }); } catch { return; }
+    Promise.resolve(res).then((items) => {
+      if (my !== histSeq || q !== input.value.trim()) return;
+      hist = { q, list: rankHist(Array.isArray(items) ? items : [], q) };
+      if (open) refresh();
+    }, () => {});
+  }
+  /* best matches first: typed-at-start beats anywhere, then how often and how lately */
+  function rankHist(items, q) {
+    const ql = q.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "");
+    const now = Date.now(), seen = new Set(), out = [];
+    for (const h of items) {
+      const url = h && NT.safeUrl(h.url);
+      if (!url) continue;
+      const host = NT.hostOf(url);
+      const title = (typeof h.title === "string" ? h.title : "").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
+      const bare = url.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
+      if (seen.has(bare)) continue;
+      seen.add(bare);
+      const tl = title.toLowerCase();
+      let s = bare.startsWith(ql) ? 0 : host.startsWith(ql) ? 1 : tl.startsWith(ql) ? 2 : tl.includes(" " + ql) ? 3 : 4;
+      const days = h.lastVisitTime ? (now - h.lastVisitTime) / 864e5 : 365;
+      const score = s * 10 - Math.log2(1 + (h.visitCount || 0) + 2 * (h.typedCount || 0)) + Math.min(6, days / 7);
+      out.push({ url, host, title: title || bare, bare, score });
+    }
+    return out.sort((a, b) => a.score - b.score).slice(0, 10);
+  }
+  /* rows for the current query only: every typed word must be in the address or title (no stale prefix rows) */
+  const visibleHist = (q) => {
+    if (!histOn() || !hist.q || !q.toLowerCase().startsWith(hist.q.toLowerCase())) return [];
+    const words = q.toLowerCase().replace(/^https?:\/\//, "").split(/\s+/).filter(Boolean);
+    return hist.list.filter((r) => { const t = (r.bare + " " + r.title).toLowerCase(); return words.every((w) => t.includes(w)); });
+  };
+
   /* ───────── pins ───────── */
   function matchPins(q) {
     const list = NT.get("pins");
@@ -253,20 +315,23 @@
     autocapitalize: "off", autocorrect: "off", enterkeyhint: "go", "data-1p-ignore": "", "data-lpignore": "true",
   })) input.setAttribute(k, v);
 
-  const hint = NT.el("button", "search-hint");
-  hint.type = "button";
-  hint.tabIndex = -1;
-  hint.setAttribute("aria-hidden", "true"); // pointer affordance only; keyboard users press Enter
-  const kSlash = NT.el("kbd", "search-kbd is-slash", "/");
-  const kEnter = NT.el("kbd", "search-kbd is-enter", "\u21b5");
-  hint.append(kSlash, kEnter);
+  /* The placeholder is drawn here, not with the placeholder attribute, so the "/" shortcut can sit
+     in it as a small key: "Search with DuckDuckGo or type a URL · press /". Gone once you type. */
+  const field = NT.el("span", "search-field");
+  const ph = NT.el("span", "search-ph");
+  ph.setAttribute("aria-hidden", "true");
+  const phText = NT.el("span", "search-ph-t");
+  const phKey = NT.el("span", "search-ph-key");
+  phKey.append(document.createTextNode("\u00b7 press "), NT.el("kbd", null, "/"));
+  ph.append(phText, phKey);
+  field.append(input, ph);
 
   const aiBtn = NT.el("button", "search-ai");
   aiBtn.type = "button";
   aiBtn.append(G.ai(), NT.el("span", null, "Ask AI"));
   aiBtn.addEventListener("click", () => { askMode = !askMode; applyEngine(); input.focus(); refresh(); });
 
-  bar.append(engineEl, input, aiBtn, hint);
+  bar.append(engineEl, field, aiBtn);
   shell.append(glow, bar);
 
   const panel = NT.el("div", "search-panel");
@@ -326,7 +391,8 @@
     aiBtn.setAttribute("aria-pressed", String(askMode));
     aiBtn.title = ai ? (askMode ? `Asking ${ai.name}. Click to search again.` : `Ask ${ai.name} instead (Shift+Enter)`) : "";
     root.dataset.ask = String(askMode);
-    input.placeholder = askMode && ai ? `Ask ${ai.name} anything` : `Search with ${engine.name} or type a URL`;
+    phText.textContent = askMode && ai ? `Ask ${ai.name} anything` : `Search with ${engine.name} or type a URL`;
+    phKey.hidden = !!(askMode && ai);
     input.setAttribute("aria-label", askMode && ai ? `Ask ${ai.name}` : `Search with ${engine.name} or enter address`);
     const img = engine.home ? NT.favicon(engine.home, 32) : null;
     engineIco.replaceChildren(G.search());
@@ -344,7 +410,8 @@
       s.append(NT.el("kbd", null, k), document.createTextNode(t));
       return s;
     }));
-    footSrc.textContent = suggestOn() ? `${engine.name} suggestions` : engine.suggest ? "Suggestions off" : "No history kept";
+    const src = suggestOn() ? `${engine.name} suggestions` : engine.suggest ? "Suggestions off" : "";
+    footSrc.textContent = histOn() ? (src ? "History · " + src : "Your history") : src || "No history kept";
   }
 
   /* ───────── rows ───────── */
@@ -368,12 +435,25 @@
       if (c.ambiguous) searchRow();
     } else { searchRow(); askRow(); }
 
-    for (const p of matchPins(q)) {
+    const pins = matchPins(q);
+    for (const p of pins) {
       if (out.some((r) => r.url === p.url)) continue;
       const letter = p.label.charAt(0).toUpperCase();
       const ico = favicon(p.url, letter) || txt("search-letter", letter);
       out.push({ key: "pin:" + p.url, kind: "pin", url: p.url, ico, tag: "Pinned",
         parts: [txt("search-dim", "Open "), txt("search-em", p.label), txt("search-meta", " \u00b7 " + p.host)] });
+    }
+
+    // history first, then the engine's suggestions
+    let nh = 0;
+    for (const hi of visibleHist(q)) {
+      if (nh >= MAX_HIST || out.length >= MAX_ROWS) break;
+      if (out.some((r) => r.url === hi.url) || pins.some((p) => p.url === hi.url)) continue;
+      const letter = (hi.host || "?").charAt(0).toUpperCase();
+      const ico = favicon(hi.url, letter) || txt("search-letter", letter);
+      out.push({ key: "hist:" + hi.url, kind: "hist", url: hi.url, ico, tag: "History",
+        parts: [txt("search-em", hi.title), txt("search-meta", " \u00b7 " + hi.bare.slice(0, 60))] });
+      nh++;
     }
 
     if (c.kind === "search") {
@@ -520,6 +600,7 @@
     focused = true;
     root.dataset.focus = "true";
     schedule(input.value.trim());
+    scheduleHist(input.value.trim());
     refresh();
   });
   input.addEventListener("blur", () => {
@@ -531,6 +612,7 @@
   input.addEventListener("input", () => {
     userMoved = false;
     schedule(input.value.trim());
+    scheduleHist(input.value.trim());
     refresh();
   });
   input.addEventListener("keydown", (e) => {
@@ -568,7 +650,6 @@
   bar.addEventListener("mousedown", (e) => {
     if (e.target !== input) { e.preventDefault(); if (document.activeElement !== input) input.focus(); }
   });
-  hint.addEventListener("click", (e) => { if (input.value.trim()) activate(open ? active : 0, e.metaKey || e.ctrlKey); });
   panel.addEventListener("mousedown", (e) => e.preventDefault());
   list.addEventListener("pointermove", (e) => {
     const opt = e.target.closest(".search-opt");

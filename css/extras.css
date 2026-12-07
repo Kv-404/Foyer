@@ -3,6 +3,16 @@
 /* ───────── Pinterest ───────── */
 .pn-head, .wl .mkt-head { display: flex; align-items: center; gap: 12px; margin: 0 34px 14px 0; }
 .pn-meta { flex: 1; font-size: 11px; color: var(--subtle); }
+.pn-boards { position: relative; display: flex; gap: 4px; margin: -8px 0 10px; padding: 4px 3px; overflow-x: auto; scrollbar-width: none; }
+.pn-boards::-webkit-scrollbar { display: none; }
+.pn-boards .news-subchip {
+  position: relative; z-index: 1; flex: none;
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line);
+  transition: color .15s, border-color .2s;
+}
+.pn-boards .news-subchip:hover { color: var(--ink); border-color: var(--line-strong); }
+.pn-boards .news-subchip[aria-pressed="true"] { color: var(--base); border-color: transparent; transition: color .2s .12s, border-color .2s; }   /* flips as the pill arrives */
 .pn-grid { columns: 5 160px; column-gap: 12px; }
 .pn-pin { position: relative; display: block; margin: 0 0 12px; border-radius: 14px; overflow: hidden; break-inside: avoid; background: var(--fill); }
 .pn-pin img { display: block; width: 100%; height: auto; transition: transform .6s var(--ease); }
@@ -23,6 +33,22 @@
 .wl-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
 .wl-grid .mkt-i + .mkt-i { border-left: 0; }
 .wl-grid .mkt-a { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+/* a price that just changed flashes green or red once */
+[data-flash="up"] { animation: px-up 1.1s var(--ease); }
+[data-flash="down"] { animation: px-down 1.1s var(--ease); }
+@keyframes px-up { from { color: var(--live); background: color-mix(in oklab, var(--live) 16%, transparent); } }
+@keyframes px-down { from { color: var(--bad); background: color-mix(in oklab, var(--bad) 16%, transparent); } }
+.mkt-p[data-flash] { border-radius: 4px; }
+:root[data-motion="reduced"] [data-flash] { animation: none; }
+@media (prefers-reduced-motion: reduce) { [data-flash] { animation: none; } }
+/* the Markets sheet: watchlist, then the Indian strip, then market news */
+.mn { margin-top: 22px; }
+.mn[hidden] { display: none; }
+.mn .mn-head { margin: 0 0 10px; }
+.mn .news-sub { margin: 0 0 10px; }
+.mn .news-grid { margin: 0 -10px; }
+.mn .news-empty { padding: 18px 8px; }
+.mn-more { display: block; margin: 8px auto 0; }
 
 /* ───────── tour (tour.js): a centered card over the page ───────── */
 .tour {
@@ -84,9 +110,7 @@
 :root[data-accent] .switch[aria-checked="true"],
 :root[data-accent] .dock-btn[aria-expanded="true"],
 :root[data-accent] .search-ai[aria-pressed="true"],
-:root[data-accent] .text-btn[aria-pressed="true"],
-:root[data-accent] .tour-chip[aria-pressed="true"],
-:root[data-accent] .st-pre.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+:root[data-accent] .text-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 :root[data-accent] .pins-dot[aria-current="true"] { background: var(--accent); }
 :root[data-accent] .fx-ring .fg { stroke: var(--accent); }
 :root[data-accent] .tour-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -114,6 +138,12 @@
 .st-acc-pick { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .st-acc-pick::-webkit-color-swatch-wrapper { padding: 0; }
 .st-acc-pick::-webkit-color-swatch { border: 1px dashed var(--line-strong); border-radius: 50%; }
+
+@media (forced-colors: active) {
+  .tour-card[aria-pressed="true"], .tour-chip[aria-pressed="true"], .pn-boards .news-subchip[aria-pressed="true"],
+  .st-theme[aria-checked="true"] i, .st-acc[aria-checked="true"] { outline: 2px solid Highlight; outline-offset: 2px; }
+  .tour-chip[aria-pressed="true"], .pn-boards .news-subchip[aria-pressed="true"] { border-color: Highlight; }
+}
 
 /* ───────── layout toggles (app.js sets these on <html>) ───────── */
 :root[data-no-greeting] .greet,
@@ -144,8 +174,9 @@
 .tp-i b { font-weight: 500; color: var(--ink); }
 .tp-p { color: var(--muted); }
 .tp-c { font-weight: 500; }
-.tp-i[data-dir="up"] .tp-c { color: var(--live); }
+.tp-i[data-dir="up"] .tp-c { color: var(--live-ink); }
 .tp-i[data-dir="down"] .tp-c { color: var(--bad); }
 .tp-i:hover b { text-decoration: underline; }
 :root[data-motion="reduced"] .tp-track { animation: none !important; overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) { .tp-track { animation: none !important; overflow-x: auto; } }
 .tour-hint { margin: 6px 0 0; font-size: 12px; color: var(--subtle); }

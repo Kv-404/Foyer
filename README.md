@@ -27,18 +27,18 @@ Foyer replaces the new tab page. It starts small: on first run a short tour asks
 | Part | What you get |
 |---|---|
 | **Brief** | Up to five short lines: the weather outside, one headline, whether your sites are up, open PRs and issues, and any service that is having trouble. Lines with nothing to say are left out. |
-| **Search** | Brave, Google, DuckDuckGo, Bing, Kagi, Startpage, Perplexity or your own URL. Live suggestions, pin matches and URL detection. `:3000` opens `localhost:3000`. |
+| **Search** | Brave, Google, DuckDuckGo, Bing, Kagi, Startpage, Perplexity or your own URL. Live suggestions, pin matches and URL detection. Optional: suggest from your history, matched on this device only. `:3000` opens `localhost:3000`. |
 | **Bookmarks** | Your browser's bookmarks bar across the top. Folders open as small menus, and anything that does not fit goes into a `»` menu. |
-| **Your sites** | Tiles with names, as many as you like. More than one page? Swipe, scroll or use the dots. Keys `1`–`9` open the first nine; drag to reorder. |
+| **Your sites** | Tiles with names, as many as you like. More than one page? Swipe, scroll or use the dots. Keys `1`–`7` open the first seven tiles, `8` and `9` go to the previous and next page; drag to reorder. |
 | **Ask AI** | `Shift`+`Enter` (or the Ask AI chip) opens Claude, ChatGPT, Perplexity, Grok or Copilot with your question filled in, signed in with your own account. Foyer holds no keys. |
 | **Focus** | A Pomodoro timer and a site blocker. Blocked sites open a quiet Foyer page while you focus, or always. |
 | **Pinterest** | Your public boards as a mood board, read from Pinterest's RSS. No login. |
-| **Markets** | A stock watchlist: any Yahoo Finance symbol, with a sparkline, and an optional ticker tape along the bottom edge. Presets for India, the US, Europe, Japan, crypto and more. |
+| **Markets** | A stock watchlist: any Yahoo Finance symbol, with a sparkline, live prices, company search and market news under the watchlist, and an optional ticker tape along the bottom edge. Presets for India, the US, Europe, Japan, crypto and more. |
 | **Local news** | Pick your country and a Local tab appears with Google News for it (plus The Hindu and Indian Express for India). |
 | **Themes** | Light, Dark, Ultra dark, or Paper, Rose, Solarized, Midnight, Nord and Forest, with any accent colour. |
 | **Your layout** | Turn off anything: the greeting, the date, each meter, each line of the brief, the bookmarks bar. The page closes up around what's left. |
 | **Weather** | Now, the next 12 hours, 7 days, air quality, UV, wind, humidity, sunrise, sunset and visibility. The source is always named. |
-| **News** | World, India, Markets (India · US · Global), Tech, Security and Dev. Read them merged or one category at a time. Add any RSS or Atom feed. |
+| **News** | World, India, Tech, Security and Dev. Read them merged or one category at a time. Add any RSS or Atom feed. |
 | **Status lights** | Thin marks on the screen edges. Your own sites on the left; cloud services and running local dev servers on the right. Green, yellow or red, with details on hover. |
 | **GitHub** | Open pull requests and issues across your public repositories. |
 
@@ -51,7 +51,7 @@ Foyer replaces the new tab page. It starts small: on first run a short tour asks
 | **8** search engines | plus a custom URL |
 | **0** dependencies | plain HTML, CSS and JavaScript, about 8,400 lines; no build step |
 | **0** keys needed | weather, news and status all work without an account |
-| **0** bytes | of data sent to Foyer: there is no Foyer server |
+| **0** bytes | of data sent to Foyer: there is no Foyer server (installing opens the welcome page on foyer.kv404.dev once) |
 
 ---
 
@@ -72,7 +72,7 @@ Press `W`. Current conditions, a 12-hour curve and a 7-day range bar per day. Be
 Press `N`. Two lead stories, then one merged list from every category you turned on. Filter chips across the top, and a source counter that tells you if a feed failed and why.
 
 <p align="center">
-  <img src="docs/screenshots/news.jpg" alt="News panel: category chips for All, Markets, Tech, Security and Dev, two lead stories and a two column list of headlines with source, category and age" width="100%">
+  <img src="docs/screenshots/news.jpg" alt="News panel: category chips for All, Tech, Security and Dev, two lead stories and a two column list of headlines with source, category and age" width="100%">
 </p>
 
 ### Status lights
@@ -89,7 +89,7 @@ Hover any mark on the screen edge for the details: what the status page says, or
 
 ### Search
 
-Type to get suggestions from your engine, plus matching pins. Arrow keys move, `Enter` opens, `Tab` fills in.
+Type to get suggestions from your engine, plus matching pins. If you turn on history suggestions, pages you have visited come first. Arrow keys move, `Enter` opens, `Tab` fills in.
 
 <p align="center">
   <img src="docs/screenshots/search.jpg" alt="Search bar with the query rust async and a list of suggestions below it" width="100%">
@@ -130,7 +130,8 @@ If news or status does not load, the browser may be holding back site access. Cl
 |---|---|
 | `/` | Focus search |
 | `Shift`+`Enter` | Ask your AI instead of searching |
-| `1`–`9` | Open one of your first nine sites |
+| `1`–`7` | Open one of your first seven sites |
+| `8` `9` | Previous page, next page of sites |
 | `W` `N` `G` `S` | Weather, News, GitHub, Status |
 | `F` `P` `M` | Focus, Pinterest, Markets |
 | `,` | Settings |
@@ -154,7 +155,6 @@ newtab.html
   ├─ search.js     suggestions from your engine
   ├─ weather.js    Open-Meteo · WAQI · AccuWeather
   ├─ news.js       RSS / Atom / JSON feeds
-  ├─ markets.js    Sensex, Nifty and friends (Yahoo Finance), above Markets news
   ├─ monitors.js   your sites · status pages · localhost · GitHub
   ├─ bookmarks.js  the browser's bookmarks bar (read only)
   ├─ timer.js      focus timer · site blocker (rules live in background.js)
@@ -177,7 +177,6 @@ js/app.js          clock, pins, brief, dock and panels
 js/search.js       search bar and suggestions
 js/weather.js      weather and air quality
 js/news.js         news feeds
-js/markets.js      Indian index strip on the Markets tab
 js/monitors.js     site status, services, localhost, GitHub
 js/bookmarks.js    bookmarks strip
 js/settings.js     settings drawer
@@ -194,7 +193,9 @@ docs/screenshots/  images for this README
 
 ## Privacy and security
 
-No accounts, no analytics, no remote code. Settings live only in the extension's own storage. Requests go only to the services you can see on the page: the weather and air-quality providers, your search engine (suggestions can be turned off), the news feeds you turn on, Yahoo Finance for index prices while the Markets tab is open, the status pages and sites you add, and `localhost` for dev servers. Your location is rounded to about 1 km unless you turn on exact location.
+No accounts, no analytics, no remote code. Settings live only in the extension's own storage. Requests go only to the services you can see on the page: the weather and air-quality providers, your search engine (suggestions can be turned off), the news feeds you turn on, Yahoo Finance for your watchlist prices and market news, and for company search (the text you type is sent to it), the status pages and sites you add, Google News for your country, Pinterest for boards you add, and `localhost` for dev servers. Prices refresh every 15 seconds while quotes are on screen (the Markets sheet or the ticker tape) and the tab is visible; otherwise every 10 minutes for the brief. Your location is rounded to about 1 km unless you turn on exact location. If location is denied or not given, the place-name lookup (BigDataCloud) is sent without coordinates, so the service estimates an approximate place from your IP; pick a city to avoid it.
+
+History suggestions are off by default. If you turn them on, the browser asks for the optional `history` permission, and your history is matched on this device only. It is never sent or stored, and turning the setting off gives the permission back. Ask AI sends nothing itself: it opens the AI site you picked with your question in the address. Installing opens the welcome page on foyer.kv404.dev once; Foyer has no server of its own.
 
 The page runs under a strict Content Security Policy with Trusted Types. Every link is checked before it is used, fetches send no cookies or referrer and are size-capped, and bookmarks are read only. See [SECURITY.md](SECURITY.md) for the full model and how to report an issue.
 

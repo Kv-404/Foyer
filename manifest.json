@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Foyer – Private New Tab & Start Page",
   "short_name": "Foyer",
-  "version": "2.0.0",
-  "description": "Private new tab start page: daily brief, weather, news, site status and local dev servers on one calm screen. No tracking.",
+  "version": "2.1.0",
+  "description": "Private new tab: your sites, weather, news, a focus timer that blocks distractions, markets and themes. No ads, no tracking.",
   "homepage_url": "https://foyer.kv404.dev",
   "minimum_chrome_version": "116",
   "chrome_url_overrides": { "newtab": "newtab.html" },
@@ -54,13 +54,10 @@
     "https://api.github.com/*",
     "https://www.githubstatus.com/*",
     "https://www.vercel-status.com/*",
-    "https://www.cloudflarestatus.com/*",
-
-
-    "http://localhost/*",
-    "http://127.0.0.1/*"
+    "https://www.cloudflarestatus.com/*"
   ],
-  "optional_host_permissions": ["https://*/*"],
+  "optional_permissions": ["history"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   "externally_connectable": { "ids": [] },
   "content_security_policy": {
     "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://i.pinimg.com; font-src 'self'; connect-src https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types foyer-inert"
