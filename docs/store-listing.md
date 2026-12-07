@@ -91,8 +91,8 @@ Foyer replaces the browser's new tab page with a private, customizable start pag
 | `storage` | Shares the focus timer and the list of sites to block between open tabs and the background worker, so blocking starts and ends at the right time. |
 | `alarms` | Ends a focus session and lifts site blocking at the right moment, even when no Foyer tab is open. |
 | `declarativeNetRequestWithHostAccess` | Blocks the sites the user adds to the focus blocker, only during a focus session or when they choose "always". It acts only on sites the user has granted access to; nothing is blocked or changed otherwise. |
-| Host permissions | Fetches the data shown on the page: weather (Open-Meteo, AccuWeather, WAQI), news feeds, search suggestions, status pages, market prices (Yahoo Finance), GitHub, and the user's own local dev servers on localhost. No cookies are sent. |
-| Optional host permissions (`https://*/*`) | Asked for only when the user adds something that needs it: a site to monitor, a news feed, a Pinterest board, local news, or a site to block. Only that site is requested. |
+| Host permissions | Fetches the data shown on the page: weather (Open-Meteo, AccuWeather, WAQI), news feeds, search suggestions, status pages, market prices and company search (Yahoo Finance) and GitHub. No cookies are sent. |
+| Optional host permissions (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`) | Asked for only when the user adds something that needs it: a site to monitor, a news feed, a Pinterest board, local news, a site to block, or their own local dev servers (localhost, when they turn on Local servers). Only that site is requested. |
 | Remote code | **No**, I am not using remote code. All code ships in the package. |
 
 ### Data usage
