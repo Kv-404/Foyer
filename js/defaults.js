@@ -1,6 +1,4 @@
-/* Foyer — default settings and constants.
-   User changes live in localStorage ("nt.settings") and are merged over these.
-   Every module reads settings through NT.get(path); never edit this at runtime. */
+/* Default settings and way too many constants. Read them through NT.get(path), never edit at runtime. */
 "use strict";
 
 const NT_ENGINES = {
@@ -14,8 +12,7 @@ const NT_ENGINES = {
   custom:     { name: "Custom",     url: null,                                     suggest: null },
 };
 
-/* "Ask AI" in the search bar: opens the assistant with the question filled in, signed in with
-   the user's own account there. Foyer never sees a reply and holds no keys. */
+/* AI assistants the search bar can open. We send your question over and never see the answer. */
 const NT_AI = {
   claude:     { name: "Claude",     url: "https://claude.ai/new?q=%s" },
   chatgpt:    { name: "ChatGPT",    url: "https://chatgpt.com/?q=%s" },
@@ -27,56 +24,59 @@ const NT_AI = {
 const NT_DEFAULTS = {
   version: 2,
 
-  profile: { name: "", loadout: "", country: "", custom: null },   // loadout: key of NT_LOADOUTS or "custom"; country: key of NT_COUNTRIES ("" = guess); custom: { section: on } as you last set it
+  profile: { name: "" },
 
   appearance: {
-    theme: "system",      // system | light | dark | ultra | a key of NT_THEMES
-    accent: "",           // "" = the theme's own, or #rrggbb
+    mode: "light",        // light | dark | black | auto (follows the computer)
+    bg: "plain",          // key of NT_BACKGROUNDS (theme.js): plain | colour | photo | video | pinterest
+    effect: "blur",       // blur | tint | solid: the search bar, sites, dock and panels
+    paint: "#cfe3ff",     // the background colour, when bg is colour
+    color: "blue",        // highlight: key of NT_COLORS (theme.js) | #rrggbb
+    photo: "sunlight",    // key of NT_PHOTOS (theme.js) | "mine": the photos you added (kept in IndexedDB, backdrop.js)
+    font: "clean",        // key of NT_FONTS
+    clock: "plain",      // key of NT_CLOCKS
+    theme: "",            // old theme, read once when upgrading from 2.1
+    accent: "",           // old accent, same story
     hour12: false,
-    seconds: true,
+    seconds: false,
     motion: "full",       // full | reduced
   },
 
-  /* Which blocks are shown. Keys match data-section in newtab.html.
-     A fresh install starts small; the tour (tour.js) and loadouts turn the rest on. */
+  /* What's on the page. Starts almost empty, because everything-on looked like shit. */
   sections: {
-    brief: true, weather: true, pins: true, bookmarks: true, news: true,
+    weather: true, pins: true, bookmarks: true,
+    day: false, later: false, focus: false, clocks: false, stocks: false,
     projects: false, github: false, localhost: false, services: false,
-    focus: false, pinterest: false, stocks: false,
+    pinterest: false,     // follows the Pinterest background
   },
 
-  /* What the home screen shows, piece by piece. */
   layout: {
+    sides: { projects: "l", github: "l", localhost: "r", services: "r" },   // which edge each nerd tool stands at
     greeting: true,       // "Good morning, …"
-    date: true,           // date + week in the top bar
-    meters: { day: true, week: true, year: true },
-    brief: {              // which lines the brief may write
-      outside: true, headline: true, focus: true, markets: true, pinterest: true,
-      sites: true, github: true, systems: true,
-    },
+    date: true,           // the date beside the clock
   },
 
-  /* Focus timer + site blocker (focus.js / background.js). */
+  /* Focus timer and blocker (timer.js, background.js). */
   focus: {
     work: 25,             // minutes
     rest: 5,
     block: false,         // block the sites below
     blockMode: "focus",   // focus (only while a session runs) | always
-    sites: [],            // bare domains, e.g. "youtube.com"
+    sites: [],            // bare domains, e.g. "youtube.com". You know which ones. You KNOW.
   },
 
   /* Public Pinterest boards or profiles, read from their RSS feeds (pinterest.js). */
   pinterest: { boards: [] },   // { name, url: "https://www.pinterest.com/user/board/" }
 
-  /* Stock watchlist (watchlist.js). Yahoo Finance symbols, e.g. "AAPL", "^NSEI", "BTC-USD". */
-  stocks: { symbols: [], tape: true, names: null },   // tape: scrolling ticker along the bottom edge; names: { symbol: name }, saved when found by search (null slot: kept whole)
+  /* Watchlist (watchlist.js): Yahoo symbols like "AAPL", "^NSEI", "BTC-USD". Not advice. */
+  stocks: { symbols: [], names: null, bar: false },   // names: { symbol: name }, saved when found by search (null slot: kept whole)
 
   search: {
     engine: "brave",      // key of NT_ENGINES
     custom: "",           // https URL containing %s, used when engine = custom
     suggestions: true,    // ask the engine for suggestions while typing
-    history: false,       // also suggest pages from browser history (optional "history" permission, read on this device only)
-    focus: true,          // a new tab starts in Foyer's search bar, not the browser's address bar (see focus.js)
+    history: false,       // suggest from browser history (needs permission, stays on this device)
+    focus: true,          // new tabs start in our search bar. See focus.js, bring a drink.
     ai: "claude",         // key of NT_AI, or "off": the "Ask AI" row and mode in the search bar
   },
 
@@ -93,63 +93,22 @@ const NT_DEFAULTS = {
 
   github: { user: "" },        // your GitHub username (Settings → Developer)
 
-  /* Your deployed sites, checked for up/down + latency. */
+  /* Your sites, checked for up or down. */
   projects: [],                  // e.g. { name: "Blog", url: "https://example.com" } — add in Settings → Projects
 
   ports: [3000, 5173, 8080, 4321],
+  portNames: null,               // { "3000": "shop" }
 
-  /* Statuspage.io sites (they expose /api/v2/status.json). Empty: add from NT_SERVICE_PRESETS. */
+  /* Status pages (statuspage.io). For proving it's not your fault. */
   services: [],
 
-  /* News. type "rss" = RSS/Atom feed; "hn" | "lobsters" | "devto" = JSON APIs.
-     tab: "all" (one merged feed across the enabled categories) or a category id. */
-  news: {
-    tab: "all",
-    local: true,          // a "Local" tab for profile.country (Google News + local feeds)
-    localFeeds: null,     // { country code: [feeds] } once you edit a country's Local feeds; else the built-in list
-    perCategory: 20,      // items kept per category (the merged view interleaves them)
-    categories: [
-      { id: "world", label: "World", on: true, feeds: [
-        { name: "BBC", url: "https://feeds.bbci.co.uk/news/world/rss.xml", type: "rss" },
-        { name: "DW", url: "https://rss.dw.com/xml/rss-en-world", type: "rss" },
-        { name: "Al Jazeera", url: "https://www.aljazeera.com/xml/rss/all.xml", type: "rss" },
-        { name: "NPR Politics", url: "https://feeds.npr.org/1014/rss.xml", type: "rss" },
-      ] },
-      { id: "markets", label: "Markets", on: true, feeds: [
-        { name: "Mint Markets", url: "https://www.livemint.com/rss/markets", type: "rss", region: "india" },
-        { name: "ET Markets", url: "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms", type: "rss", region: "india" },
-        { name: "Business Standard", url: "https://www.business-standard.com/rss/markets-106.rss", type: "rss", region: "india" },
-        { name: "CNBC Markets", url: "https://www.cnbc.com/id/20910258/device/rss/rss.html", type: "rss", region: "us" },
-        { name: "MarketWatch", url: "https://feeds.content.dowjones.io/public/rss/mw_topstories", type: "rss", region: "us" },
-        { name: "WSJ Markets", url: "https://feeds.a.dj.com/rss/RSSMarketsMain.xml", type: "rss", region: "us" },
-        { name: "CNBC World", url: "https://www.cnbc.com/id/100727362/device/rss/rss.html", type: "rss", region: "global" },
-        { name: "FT Markets", url: "https://www.ft.com/markets?format=rss", type: "rss", region: "global" },
-        { name: "BBC Business", url: "https://feeds.bbci.co.uk/news/business/rss.xml", type: "rss", region: "global" },
-      ] },
-      { id: "tech", label: "Tech", on: true, feeds: [
-        { name: "Ars Technica", url: "https://feeds.arstechnica.com/arstechnica/index", type: "rss" },
-        { name: "The Verge", url: "https://www.theverge.com/rss/index.xml", type: "rss" },
-        { name: "TechCrunch", url: "https://techcrunch.com/feed/", type: "rss" },
-      ] },
-      { id: "security", label: "Security", on: true, feeds: [
-        { name: "The Hacker News", url: "https://feeds.feedburner.com/TheHackersNews", type: "rss" },
-        { name: "The Record", url: "https://therecord.media/feed", type: "rss" },
-        { name: "Krebs", url: "https://krebsonsecurity.com/feed/", type: "rss" },
-        { name: "Schneier", url: "https://www.schneier.com/feed/atom/", type: "rss" },
-      ] },
-      { id: "dev", label: "Dev", on: true, feeds: [
-        { name: "Hacker News", url: "https://news.ycombinator.com", type: "hn" },
-        { name: "Lobsters", url: "https://lobste.rs", type: "lobsters" },
-        { name: "dev.to", url: "https://dev.to", type: "devto" },
-      ] },
-    ],
-  },
+  clocks: [],                    // world clocks: { name, tz }, up to 4
 
   pins: [],
 
 };
 
-/* One-tap status pages (Settings → Developer, and the tour). */
+/* One-tap status pages. */
 const NT_SERVICE_PRESETS = [
   { name: "GitHub", url: "https://www.githubstatus.com" },
   { name: "Vercel", url: "https://www.vercel-status.com" },
@@ -157,39 +116,23 @@ const NT_SERVICE_PRESETS = [
   { name: "npm", url: "https://status.npmjs.org" },
 ];
 
-/* Loadouts: a starting set of panels for a kind of user. Picking one only turns sections on/off;
-   everything stays editable afterwards (Settings → Sections). */
-const NT_LOADOUTS = {
-  simple:    { name: "Simple",    hint: "Clock, weather, news and your sites.", on: ["brief", "weather", "pins", "bookmarks", "news"] },
-  student:   { name: "Student",   hint: "Focus timer and a site blocker.",       on: ["brief", "weather", "pins", "bookmarks", "focus"] },
-  developer: { name: "Developer", hint: "GitHub, site status, local servers.",   on: ["brief", "weather", "pins", "bookmarks", "news", "projects", "github", "localhost", "services"] },
-  designer:  { name: "Designer",  hint: "Pinterest boards as a mood board.",     on: ["brief", "weather", "pins", "bookmarks", "pinterest"] },
-  trader:    { name: "Trader",    hint: "A stock watchlist and market news.",    on: ["brief", "weather", "pins", "bookmarks", "news", "stocks"] },
-};
-
-/* Popular sites, offered as one-tap tiles in the tour. */
+/* One-tap sites in setup. Half of them belong in the blocker. */
 const NT_POPULAR = [
   { label: "YouTube", url: "https://www.youtube.com" },
   { label: "Gmail", url: "https://mail.google.com" },
+  { label: "Instagram", url: "https://www.instagram.com" },
+  { label: "WhatsApp", url: "https://web.whatsapp.com" },
   { label: "ChatGPT", url: "https://chatgpt.com" },
-  { label: "Claude", url: "https://claude.ai" },
+  { label: "Drive", url: "https://drive.google.com" },
+  { label: "Netflix", url: "https://www.netflix.com" },
   { label: "Reddit", url: "https://www.reddit.com" },
   { label: "X", url: "https://x.com" },
-  { label: "WhatsApp", url: "https://web.whatsapp.com" },
   { label: "LinkedIn", url: "https://www.linkedin.com" },
-  { label: "Wikipedia", url: "https://www.wikipedia.org" },
-  { label: "Amazon", url: "https://www.amazon.com" },
-  { label: "Netflix", url: "https://www.netflix.com" },
-  { label: "Instagram", url: "https://www.instagram.com" },
-  { label: "Notion", url: "https://www.notion.so" },
-  { label: "Figma", url: "https://www.figma.com" },
-  { label: "Pinterest", url: "https://www.pinterest.com" },
   { label: "GitHub", url: "https://github.com" },
-  { label: "Drive", url: "https://drive.google.com" },
-  { label: "Calendar", url: "https://calendar.google.com" },
+  { label: "Amazon", url: "https://www.amazon.com" },
 ];
 const NT_DISTRACTIONS = ["youtube.com", "instagram.com", "reddit.com", "x.com", "facebook.com", "tiktok.com", "netflix.com", "twitch.tv"];
-/* Market presets: indices and big names per market, all Yahoo Finance symbols. */
+/* Market presets. Typed by hand. */
 const NT_MARKETS = {
   IN: { name: "India", list: [
     { s: "^NSEI", name: "Nifty 50" }, { s: "^BSESN", name: "Sensex" }, { s: "^NSEBANK", name: "Bank Nifty" },
@@ -210,38 +153,48 @@ const NT_MARKETS = {
   CRYPTO: { name: "Crypto", list: [{ s: "BTC-USD", name: "Bitcoin" }, { s: "ETH-USD", name: "Ethereum" }, { s: "SOL-USD", name: "Solana" }] },
   CMDTY: { name: "Commodities", list: [{ s: "GC=F", name: "Gold" }, { s: "SI=F", name: "Silver" }, { s: "CL=F", name: "Crude oil" }] },
 };
-const NT_TICKERS = Object.values(NT_MARKETS).flatMap((m) => m.list);   // every known symbol, for names
+const NT_TICKERS = Object.values(NT_MARKETS).flatMap((m) => m.list);   // every symbol we know by name
 
-/* Countries: local news (Google News for that country) and a home market.
-   tz: time zones that point to it, for the first guess. feeds: extra local feeds. */
+/* Home market and money by country. tz is for guessing where you are. */
 const NT_COUNTRIES = {
-  IN: { name: "India", gn: "hl=en-IN&gl=IN&ceid=IN:en", market: "IN", tz: ["Asia/Kolkata", "Asia/Calcutta"], feeds: [
-    { name: "The Hindu", url: "https://www.thehindu.com/news/national/feeder/default.rss", type: "rss" },
-    { name: "Indian Express", url: "https://indianexpress.com/section/india/feed/", type: "rss" } ] },
-  US: { name: "United States", gn: "hl=en-US&gl=US&ceid=US:en", market: "US", tz: ["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Phoenix", "America/Anchorage", "America/Detroit", "Pacific/Honolulu"] },
-  GB: { name: "United Kingdom", gn: "hl=en-GB&gl=GB&ceid=GB:en", market: "GB", tz: ["Europe/London"] },
-  CA: { name: "Canada", gn: "hl=en-CA&gl=CA&ceid=CA:en", market: "CA", tz: ["America/Toronto", "America/Vancouver", "America/Edmonton", "America/Winnipeg", "America/Halifax"] },
-  AU: { name: "Australia", gn: "hl=en-AU&gl=AU&ceid=AU:en", market: "AU", tz: ["Australia/Sydney", "Australia/Melbourne", "Australia/Brisbane", "Australia/Perth", "Australia/Adelaide"] },
-  NZ: { name: "New Zealand", gn: "hl=en-NZ&gl=NZ&ceid=NZ:en", market: "AU", tz: ["Pacific/Auckland"] },
-  IE: { name: "Ireland", gn: "hl=en-IE&gl=IE&ceid=IE:en", market: "EU", tz: ["Europe/Dublin"] },
-  DE: { name: "Germany", gn: "hl=de&gl=DE&ceid=DE:de", market: "EU", tz: ["Europe/Berlin"] },
-  FR: { name: "France", gn: "hl=fr&gl=FR&ceid=FR:fr", market: "EU", tz: ["Europe/Paris"] },
-  ES: { name: "Spain", gn: "hl=es&gl=ES&ceid=ES:es", market: "EU", tz: ["Europe/Madrid"] },
-  IT: { name: "Italy", gn: "hl=it&gl=IT&ceid=IT:it", market: "EU", tz: ["Europe/Rome"] },
-  NL: { name: "Netherlands", gn: "hl=nl&gl=NL&ceid=NL:nl", market: "EU", tz: ["Europe/Amsterdam"] },
-  JP: { name: "Japan", gn: "hl=ja&gl=JP&ceid=JP:ja", market: "JP", tz: ["Asia/Tokyo"] },
-  KR: { name: "South Korea", gn: "hl=ko&gl=KR&ceid=KR:ko", market: "KR", tz: ["Asia/Seoul"] },
-  HK: { name: "Hong Kong", gn: "hl=zh-HK&gl=HK&ceid=HK:zh-Hant", market: "CN", tz: ["Asia/Hong_Kong"] },
-  SG: { name: "Singapore", gn: "hl=en-SG&gl=SG&ceid=SG:en", market: "SG", tz: ["Asia/Singapore"] },
-  PH: { name: "Philippines", gn: "hl=en-PH&gl=PH&ceid=PH:en", market: "", tz: ["Asia/Manila"] },
-  ID: { name: "Indonesia", gn: "hl=id&gl=ID&ceid=ID:id", market: "", tz: ["Asia/Jakarta"] },
-  PK: { name: "Pakistan", gn: "hl=en-PK&gl=PK&ceid=PK:en", market: "", tz: ["Asia/Karachi"] },
-  AE: { name: "United Arab Emirates", gn: "hl=ar&gl=AE&ceid=AE:ar", market: "", tz: ["Asia/Dubai"] },
-  NG: { name: "Nigeria", gn: "hl=en-NG&gl=NG&ceid=NG:en", market: "", tz: ["Africa/Lagos"] },
-  ZA: { name: "South Africa", gn: "hl=en-ZA&gl=ZA&ceid=ZA:en", market: "", tz: ["Africa/Johannesburg"] },
-  BR: { name: "Brazil", gn: "hl=pt-BR&gl=BR&ceid=BR:pt-419", market: "BR", tz: ["America/Sao_Paulo"] },
-  MX: { name: "Mexico", gn: "hl=es-419&gl=MX&ceid=MX:es-419", market: "", tz: ["America/Mexico_City"] },
+  IN: { market: "IN", cash: "INR", tz: ["Asia/Kolkata", "Asia/Calcutta"] },
+  US: { market: "US", cash: "USD", tz: ["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Phoenix", "America/Anchorage", "America/Detroit", "Pacific/Honolulu"] },
+  GB: { market: "GB", cash: "GBP", tz: ["Europe/London"] },
+  CA: { market: "CA", cash: "CAD", tz: ["America/Toronto", "America/Vancouver", "America/Edmonton", "America/Winnipeg", "America/Halifax"] },
+  AU: { market: "AU", cash: "AUD", tz: ["Australia/Sydney", "Australia/Melbourne", "Australia/Brisbane", "Australia/Perth", "Australia/Adelaide"] },
+  NZ: { market: "AU", cash: "NZD", tz: ["Pacific/Auckland"] },
+  IE: { market: "EU", cash: "EUR", tz: ["Europe/Dublin"] },
+  DE: { market: "EU", cash: "EUR", tz: ["Europe/Berlin"] },
+  FR: { market: "EU", cash: "EUR", tz: ["Europe/Paris"] },
+  ES: { market: "EU", cash: "EUR", tz: ["Europe/Madrid"] },
+  IT: { market: "EU", cash: "EUR", tz: ["Europe/Rome"] },
+  NL: { market: "EU", cash: "EUR", tz: ["Europe/Amsterdam"] },
+  JP: { market: "JP", cash: "JPY", tz: ["Asia/Tokyo"] },
+  KR: { market: "KR", cash: "KRW", tz: ["Asia/Seoul"] },
+  HK: { market: "CN", cash: "HKD", tz: ["Asia/Hong_Kong"] },
+  SG: { market: "SG", cash: "SGD", tz: ["Asia/Singapore"] },
+  PH: { market: "", cash: "PHP", tz: ["Asia/Manila"] },
+  ID: { market: "", cash: "IDR", tz: ["Asia/Jakarta"] },
+  PK: { market: "", cash: "PKR", tz: ["Asia/Karachi"] },
+  AE: { market: "", cash: "AED", tz: ["Asia/Dubai"] },
+  NG: { market: "", cash: "NGN", tz: ["Africa/Lagos"] },
+  ZA: { market: "", cash: "ZAR", tz: ["Africa/Johannesburg"] },
+  BR: { market: "BR", cash: "BRL", tz: ["America/Sao_Paulo"] },
+  MX: { market: "", cash: "MXN", tz: ["America/Mexico_City"] },
 };
 
-/* Accent swatches (Settings → General). */
-const NT_ACCENTS = ["#059669", "#2563eb", "#7c3aed", "#db2777", "#dc2626", "#ea580c", "#ca8a04", "#0891b2"];
+/* Ports dev servers usually hide on. */
+const NT_COMMON_PORTS = [3000, 3001, 3002, 3003, 3333, 4000, 4173, 4200, 4321, 5000, 5001, 5173, 5174, 5175, 5500, 6006, 7000, 7860, 8000, 8001, 8080, 8081, 8787, 8888, 9000, 9090];
+
+/* Cities for the world clocks. Typed by hand, so yours might be missing. Not personal. */
+const NT_CITIES = Object.entries({
+  "Asia/Kolkata": "Mumbai|Delhi|Bengaluru|Chennai|Kolkata|Hyderabad|Pune", "Europe/London": "London|Manchester|Edinburgh", "America/New_York": "New York|Boston|Washington|Miami|Atlanta", "America/Los_Angeles": "Los Angeles|San Francisco|Seattle|San Diego|Las Vegas",
+  "America/Chicago": "Chicago|Austin|Dallas|Houston", "America/Denver": "Denver|Salt Lake City", "America/Phoenix": "Phoenix", "America/Toronto": "Toronto|Montreal|Ottawa", "America/Vancouver": "Vancouver", "America/Mexico_City": "Mexico City", "America/Sao_Paulo": "S\u00e3o Paulo|Rio de Janeiro",
+  "America/Argentina/Buenos_Aires": "Buenos Aires", "America/Bogota": "Bogot\u00e1", "America/Lima": "Lima", "America/Santiago": "Santiago", "Pacific/Honolulu": "Honolulu", "America/Anchorage": "Anchorage",
+  "Europe/Paris": "Paris|Lyon", "Europe/Berlin": "Berlin|Munich|Hamburg|Frankfurt", "Europe/Madrid": "Madrid|Barcelona", "Europe/Rome": "Rome|Milan", "Europe/Amsterdam": "Amsterdam", "Europe/Brussels": "Brussels", "Europe/Zurich": "Zurich|Geneva", "Europe/Vienna": "Vienna", "Europe/Dublin": "Dublin", "Europe/Lisbon": "Lisbon",
+  "Europe/Stockholm": "Stockholm", "Europe/Oslo": "Oslo", "Europe/Copenhagen": "Copenhagen", "Europe/Helsinki": "Helsinki", "Europe/Warsaw": "Warsaw", "Europe/Prague": "Prague", "Europe/Budapest": "Budapest", "Europe/Athens": "Athens", "Europe/Bucharest": "Bucharest", "Europe/Kyiv": "Kyiv", "Europe/Moscow": "Moscow", "Europe/Istanbul": "Istanbul",
+  "Asia/Dubai": "Dubai|Abu Dhabi", "Asia/Riyadh": "Riyadh", "Asia/Qatar": "Doha", "Asia/Jerusalem": "Tel Aviv|Jerusalem", "Asia/Tehran": "Tehran", "Asia/Karachi": "Karachi|Lahore", "Asia/Dhaka": "Dhaka", "Asia/Colombo": "Colombo", "Asia/Kathmandu": "Kathmandu",
+  "Asia/Bangkok": "Bangkok", "Asia/Ho_Chi_Minh": "Ho Chi Minh City|Hanoi", "Asia/Jakarta": "Jakarta", "Asia/Kuala_Lumpur": "Kuala Lumpur", "Asia/Singapore": "Singapore", "Asia/Manila": "Manila", "Asia/Hong_Kong": "Hong Kong", "Asia/Shanghai": "Shanghai|Beijing|Shenzhen", "Asia/Taipei": "Taipei", "Asia/Seoul": "Seoul", "Asia/Tokyo": "Tokyo|Osaka|Kyoto",
+  "Australia/Sydney": "Sydney|Canberra", "Australia/Melbourne": "Melbourne", "Australia/Brisbane": "Brisbane", "Australia/Perth": "Perth", "Australia/Adelaide": "Adelaide", "Pacific/Auckland": "Auckland|Wellington",
+  "Africa/Cairo": "Cairo", "Africa/Lagos": "Lagos", "Africa/Nairobi": "Nairobi", "Africa/Johannesburg": "Johannesburg|Cape Town", "Africa/Accra": "Accra", "Africa/Casablanca": "Casablanca", "Africa/Addis_Ababa": "Addis Ababa",
+}).flatMap(([tz, names]) => names.split("|").map((name) => ({ name, tz })));

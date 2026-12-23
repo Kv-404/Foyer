@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Foyer – Private New Tab & Start Page",
   "short_name": "Foyer",
-  "version": "2.1.0",
-  "description": "Private new tab: your sites, weather, news, a focus timer that blocks distractions, markets and themes. No ads, no tracking.",
+  "version": "2.2.0",
+  "description": "Private new tab: your sites, weather, tasks, a focus timer that blocks distractions, markets and themes. No ads, no tracking.",
   "homepage_url": "https://foyer.kv404.dev",
   "minimum_chrome_version": "116",
   "chrome_url_overrides": { "newtab": "newtab.html" },
@@ -11,8 +11,11 @@
     "default_title": "Open Foyer",
     "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
   },
+  "commands": {
+    "read-later": { "suggested_key": { "default": "Alt+Shift+S" }, "description": "Save this page to read later" }
+  },
   "background": { "service_worker": "js/background.js", "type": "module" },
-  "permissions": ["bookmarks", "favicon", "geolocation", "storage", "alarms", "declarativeNetRequestWithHostAccess"],
+  "permissions": ["bookmarks", "favicon", "geolocation", "storage", "alarms", "declarativeNetRequestWithHostAccess", "contextMenus", "activeTab"],
   "host_permissions": [
     "https://api.open-meteo.com/*",
     "https://air-quality-api.open-meteo.com/*",
@@ -26,30 +29,14 @@
     "https://duckduckgo.com/*",
     "https://api.bing.com/*",
 
-    "https://hacker-news.firebaseio.com/*",
-    "https://lobste.rs/*",
-    "https://dev.to/*",
-    "https://feeds.bbci.co.uk/*",
-    "https://rss.dw.com/*",
-    "https://www.aljazeera.com/*",
-    "https://feeds.npr.org/*",
-    "https://www.thehindu.com/*",
-    "https://indianexpress.com/*",
-    "https://www.cnbc.com/*",
-    "https://feeds.content.dowjones.io/*",
-    "https://www.livemint.com/*",
     "https://query1.finance.yahoo.com/*",
+    "https://www.livemint.com/*",
     "https://economictimes.indiatimes.com/*",
     "https://www.business-standard.com/*",
-    "https://feeds.a.dj.com/*",
+    "https://www.cnbc.com/*",
+    "https://feeds.content.dowjones.io/*",
     "https://www.ft.com/*",
-    "https://feeds.arstechnica.com/*",
-    "https://www.theverge.com/*",
-    "https://techcrunch.com/*",
-    "https://feeds.feedburner.com/*",
-    "https://therecord.media/*",
-    "https://krebsonsecurity.com/*",
-    "https://www.schneier.com/*",
+    "https://feeds.bbci.co.uk/*",
 
     "https://api.github.com/*",
     "https://www.githubstatus.com/*",
@@ -60,7 +47,7 @@
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   "externally_connectable": { "ids": [] },
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://i.pinimg.com; font-src 'self'; connect-src https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types foyer-inert"
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://i.pinimg.com; media-src blob:; font-src 'self'; connect-src https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types foyer-inert"
   },
   "web_accessible_resources": [
     { "resources": ["blocked.html"], "matches": ["<all_urls>"] }

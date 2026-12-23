@@ -1,8 +1,8 @@
 <h1 align="center">Foyer</h1>
 
 <p align="center">
-  <b>A calm, private start page for Brave and Chromium. One screen with the time, a search bar, your bookmarks and a short brief of what matters right now.</b><br>
-  Weather, news, GitHub and live status are each one key away. No account, no tracking, no build step.
+  <b>A new tab that wants nothing from you.</b><br>
+  The time, a search bar and the few things you actually use. No feed, no ads, no account.
 </p>
 
 <p align="center">
@@ -15,127 +15,64 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/home-dark.jpg" alt="Foyer in dark mode: the date and a bookmarks strip across the top, a large clock with the weather beside it, a search bar, a row of pinned site icons, a four-line brief with day, week and year meters, status lights on both screen edges and a dock at the bottom" width="100%">
+  <img src="docs/screenshots/home.jpg" alt="Foyer over a NASA photo of Earth: the date, a heavy clock and the weather on one line, a greeting, a search bar, five sites and a small dock with My day, Focus and Markets" width="100%">
 </p>
 
----
+## What's on it
 
-## What it does
-
-Foyer replaces the new tab page. It starts small: on first run a short tour asks who it's for (Simple, Student, Developer, Designer or Trader), which panels to show and which sites to add. Developer panels such as GitHub and status pages stay off unless you pick them. Everything fits on one screen, with no scrolling. The page stays quiet and only shows colour when something needs you: a site is down, a service is degraded, or rain is on the way.
+A short setup asks what you want and leaves the rest off. Nothing on the page ever needs scrolling.
 
 | Part | What you get |
 |---|---|
-| **Brief** | Up to five short lines: the weather outside, one headline, whether your sites are up, open PRs and issues, and any service that is having trouble. Lines with nothing to say are left out. |
-| **Search** | Brave, Google, DuckDuckGo, Bing, Kagi, Startpage, Perplexity or your own URL. Live suggestions, pin matches and URL detection. Optional: suggest from your history, matched on this device only. `:3000` opens `localhost:3000`. |
-| **Bookmarks** | Your browser's bookmarks bar across the top. Folders open as small menus, and anything that does not fit goes into a `»` menu. |
-| **Your sites** | Tiles with names, as many as you like. More than one page? Swipe, scroll or use the dots. Keys `1`–`7` open the first seven tiles, `8` and `9` go to the previous and next page; drag to reorder. |
-| **Ask AI** | `Shift`+`Enter` (or the Ask AI chip) opens Claude, ChatGPT, Perplexity, Grok or Copilot with your question filled in, signed in with your own account. Foyer holds no keys. |
-| **Focus** | A Pomodoro timer and a site blocker. Blocked sites open a quiet Foyer page while you focus, or always. |
-| **Pinterest** | Your public boards as a mood board, read from Pinterest's RSS. No login. |
-| **Markets** | A stock watchlist: any Yahoo Finance symbol, with a sparkline, live prices, company search and market news under the watchlist, and an optional ticker tape along the bottom edge. Presets for India, the US, Europe, Japan, crypto and more. |
-| **Local news** | Pick your country and a Local tab appears with Google News for it (plus The Hindu and Indian Express for India). |
-| **Themes** | Light, Dark, Ultra dark, or Paper, Rose, Solarized, Midnight, Nord and Forest, with any accent colour. |
-| **Your layout** | Turn off anything: the greeting, the date, each meter, each line of the brief, the bookmarks bar. The page closes up around what's left. |
-| **Weather** | Now, the next 12 hours, 7 days, air quality, UV, wind, humidity, sunrise, sunset and visibility. The source is always named. |
-| **News** | World, India, Tech, Security and Dev. Read them merged or one category at a time. Add any RSS or Atom feed. |
-| **Status lights** | Thin marks on the screen edges. Your own sites on the left; cloud services and running local dev servers on the right. Green, yellow or red, with details on hover. |
-| **GitHub** | Open pull requests and issues across your public repositories. |
+| **Clock** | Nine styles, from plain digits to a dial, dots or words ("Quarter past six"), with the date and weather beside it. |
+| **Search** | Brave, Google, DuckDuckGo, Bing, Kagi, Startpage, Perplexity or your own. Start typing and the page moves up to make room for results. |
+| **Quick answers** | Sums, units and money, answered as you type: `18% of 240`, `5 ft 8 in cm`, `20 usd in eur`. |
+| **Ask AI** | `Shift`+`Enter` opens Claude, ChatGPT, Perplexity, Grok or Copilot with your question, in your own account. |
+| **My day** | Tasks, deadlines and notes. |
+| **Focus** | A timer that blocks the sites you choose while it runs, or all the time. |
+| **Markets** | Prices for any stock, index or crypto, with market news beside them. |
+| **Read later** | Right-click any page, or press `Alt`+`Shift`+`S`. The button only appears once something is saved. |
+| **Weather** | Now, the next 12 hours, the week, air quality and UV. |
+| **World clocks** | Up to four cities. |
+| **Bookmarks** | Your bookmarks bar as one quiet row at the top, so you can hide the browser's. |
+| **Developer tools** | Slim bars on the screen edges for your sites, service status, running ports and GitHub. Point at them to read them. |
 
-## Headline numbers
+## Make it yours
+
+Light, dark, pure black or automatic. A plain page, any colour, nine NASA photos, your own photo or video, or a Pinterest board. Nine fonts, any button colour, and blurred, tinted or solid menus.
+
+<p align="center"><img src="docs/screenshots/customise.jpg" alt="The Customise panel with nine clocks and nine fonts, beside a pink page in an elegant italic font" width="100%"></p>
 
 | | |
 |---|---|
-| **1** screen | nothing scrolls; panels float over the page and close with `Esc` |
-| **25** feeds | in 6 news categories, out of the box |
-| **8** search engines | plus a custom URL |
-| **0** dependencies | plain HTML, CSS and JavaScript, about 8,400 lines; no build step |
-| **0** keys needed | weather, news and status all work without an account |
-| **0** bytes | of data sent to Foyer: there is no Foyer server (installing opens the welcome page on foyer.kv404.dev once) |
-
----
-
-## A tour
-
-All screenshots use generic demo settings.
-
-### Weather
-
-Press `W`. Current conditions, a 12-hour curve and a 7-day range bar per day. Below that, six tiles: air quality, UV, wind, humidity, sunrise and visibility. The footer names where each number comes from.
-
-<p align="center">
-  <img src="docs/screenshots/weather.jpg" alt="Weather panel: 11 degrees and overcast in Lisbon, a seven day forecast with range bars, a twelve hour temperature curve and tiles for air quality, UV, wind, humidity, sunrise and visibility" width="100%">
-</p>
-
-### News
-
-Press `N`. Two lead stories, then one merged list from every category you turned on. Filter chips across the top, and a source counter that tells you if a feed failed and why.
-
-<p align="center">
-  <img src="docs/screenshots/news.jpg" alt="News panel: category chips for All, Tech, Security and Dev, two lead stories and a two column list of headlines with source, category and age" width="100%">
-</p>
-
-### Status lights
-
-Hover any mark on the screen edge for the details: what the status page says, or your site's response code and time, and when it was last checked. Press `S` for the full Status panel.
-
-<p align="center">
-  <img src="docs/screenshots/rail.jpg" alt="Hovering the GitHub mark on the right edge shows a small card: GitHub, githubstatus.com, All Systems Operational, checked just now" width="100%">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/status.jpg" alt="Status panel listing your sites with response codes and times, cloud services with their state, and local dev ports" width="100%">
-</p>
-
-### Search
-
-Type to get suggestions from your engine, plus matching pins. If you turn on history suggestions, pages you have visited come first. Arrow keys move, `Enter` opens, `Tab` fills in.
-
-<p align="center">
-  <img src="docs/screenshots/search.jpg" alt="Search bar with the query rust async and a list of suggestions below it" width="100%">
-</p>
-
-### Settings and light mode
-
-Press `,`. Eight sections: General, Search, Weather, Sections, News, Projects, Developer and Data. Changes apply at once. Light, dark or follow the system.
-
-<p align="center">
-  <img src="docs/screenshots/settings.jpg" alt="Settings drawer on the right, open on General: your name, theme, motion and clock format" width="100%">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/home-light.jpg" alt="The same page in light mode" width="100%">
-</p>
-
----
+| ![My day with its Tasks section open](docs/screenshots/myday.jpg) | ![Focus timer with blocked sites, over a photo of Saturn](docs/screenshots/focus.jpg) |
+| ![Markets with prices on the left and news on the right](docs/screenshots/markets.jpg) | ![Weather for London with the week and the next twelve hours](docs/screenshots/weather.jpg) |
+| ![Search answering 18% of 240 as you type](docs/screenshots/search.jpg) | ![Service status opened from the edge of the screen](docs/screenshots/status.jpg) |
 
 ## Install
 
-Get it from the [Chrome Web Store](https://chromewebstore.google.com/detail/foyer/ioodnimfejdeehkaahfkipcjdbfhffbg). More at [foyer.kv404.dev](https://foyer.kv404.dev).
+Get it from the [Chrome Web Store](https://chromewebstore.google.com/detail/foyer/ioodnimfejdeehkaahfkipcjdbfhffbg), or try it live at [foyer.kv404.dev](https://foyer.kv404.dev).
 
-Or load it from source:
+From source:
 
 1. Download or clone this repository.
-2. Open `brave://extensions` (or `chrome://extensions`) and turn on **Developer mode**.
-3. Click **Load unpacked** and choose the repository folder.
-4. Open a new tab. If the browser asks whether to keep the new tab page, choose **Keep**.
+2. Open `brave://extensions` or `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the folder.
+4. Open a new tab. If the browser asks, choose **Keep it**.
 
-A new tab starts with the cursor in Foyer's search bar, not the browser's address bar, and the address bar stays empty. To do it the tab quietly reopens itself once (about 50 ms, see `js/focus.js`); turn it off in **Settings → Search** if you prefer the browser's.
-
-If news or status does not load, the browser may be holding back site access. Click **Allow access** in the top bar, or set **Site access** to *On all sites* in the extension's details.
+A new tab starts with the cursor in Foyer's search bar. To do that the tab reopens itself once, in about 50 ms (see `js/focus.js`). You can turn it off in the search settings.
 
 ## Keys
 
 | Key | Action |
 |---|---|
-| `/` | Focus search |
-| `Shift`+`Enter` | Ask your AI instead of searching |
-| `1`–`7` | Open one of your first seven sites |
-| `8` `9` | Previous page, next page of sites |
-| `W` `N` `G` `S` | Weather, News, GitHub, Status |
-| `F` `P` `M` | Focus, Pinterest, Markets |
-| `,` | Settings |
-| `Esc` | Close a panel or menu |
+| `/` | Search |
+| `Shift`+`Enter` | Ask your AI instead |
+| `1`–`9` | Open one of your first nine sites |
+| `D` `F` `M` `W` | My day, Focus, Markets, Weather |
+| `E` or `,` | Customise |
+| `Alt`+`Shift`+`S` | Save the page you're on to Read later |
+| `Esc` | Close |
 
 ## Optional keys
 
@@ -146,59 +83,42 @@ Weather works without any keys, using [Open-Meteo](https://open-meteo.com).
 
 Keys stay in this browser and are left out of settings exports.
 
-## How it works
+## How it's built
 
-Foyer is a Manifest V3 extension that overrides the new tab. Each part is a small module that registers itself, fetches its own data, caches it in the extension's storage and reports a summary. The brief reads those summaries and writes a few lines.
-
-```
-newtab.html
-  ├─ search.js     suggestions from your engine
-  ├─ weather.js    Open-Meteo · WAQI · AccuWeather
-  ├─ news.js       RSS / Atom / JSON feeds
-  ├─ monitors.js   your sites · status pages · localhost · GitHub
-  ├─ bookmarks.js  the browser's bookmarks bar (read only)
-  ├─ timer.js      focus timer · site blocker (rules live in background.js)
-  ├─ pinterest.js  public boards via RSS
-  ├─ watchlist.js  stock watchlist (Yahoo Finance)
-  ├─ app.js        clock · site tiles · brief · dock and panels
-  └─ tour.js       first-run setup
-```
-
-## Project layout
+Manifest V3, plain HTML, CSS and JavaScript. No framework, no dependencies, no build step. The comments are honest.
 
 ```
-manifest.json      extension manifest (MV3), permissions and CSP
 newtab.html        the page
-js/focus.js        hands a new tab's focus to Foyer's search bar instead of the address bar
-js/theme.js        applies light or dark before first paint
-js/defaults.js     default settings, news feeds and search engines
-js/core.js         shared helpers: settings, safe fetch, safe links, events
-js/app.js          clock, pins, brief, dock and panels
+js/theme.js        colours, before the first paint
+js/defaults.js     default settings
+js/core.js         settings, safe fetch, safe links, events
+js/app.js          clock, sites, menus, keys
+js/page.js         the dock and the edges
+js/blocks.js       my day, read later, the edge bars
+js/bubble.js       the bounce
+js/clocks.js       nine clocks
+js/backdrop.js     photos, videos, the Pinterest wall
 js/search.js       search bar and suggestions
+js/answers.js      sums, units, money
 js/weather.js      weather and air quality
-js/news.js         news feeds
-js/monitors.js     site status, services, localhost, GitHub
-js/bookmarks.js    bookmarks strip
-js/settings.js     settings drawer
-js/timer.js        focus timer and site-blocker settings sync
-js/background.js   service worker: welcome page on install, toolbar icon, blocker rules
-js/blocked.js      the page a blocked site opens (blocked.html)
-js/pinterest.js    Pinterest mood board
-js/watchlist.js    stock watchlist
-js/tour.js         first-run tour and loadouts
-css/               styles, one file per part
-fonts/             Geist and Geist Mono (SIL Open Font License)
-docs/screenshots/  images for this README
+js/watchlist.js    markets; js/marketnews.js, its news
+js/timer.js        focus timer; js/background.js, the blocker
+js/monitors.js     sites, services, GitHub; js/ports.js, localhost
+js/tour.js         setup; js/settings.js, Customise; js/pickers.js, shared by both
+photos/            NASA photos, see photos/CREDITS.txt
+fonts/             eight open fonts, see fonts/OFL.txt
 ```
 
-## Privacy and security
+## Privacy
 
-No accounts, no analytics, no remote code. Settings live only in the extension's own storage. Requests go only to the services you can see on the page: the weather and air-quality providers, your search engine (suggestions can be turned off), the news feeds you turn on, Yahoo Finance for your watchlist prices and market news, and for company search (the text you type is sent to it), the status pages and sites you add, Google News for your country, Pinterest for boards you add, and `localhost` for dev servers. Prices refresh every 15 seconds while quotes are on screen (the Markets sheet or the ticker tape) and the tab is visible; otherwise every 10 minutes for the brief. Your location is rounded to about 1 km unless you turn on exact location. If location is denied or not given, the place-name lookup (BigDataCloud) is sent without coordinates, so the service estimates an approximate place from your IP; pick a city to avoid it.
+No accounts, no analytics, no remote code, no Foyer server. Tasks, notes, saved links, photos and videos never leave your browser. Requests go only to the services you turn on, without cookies or a referrer. History suggestions are off until you turn them on, and are matched on your device only.
 
-History suggestions are off by default. If you turn them on, the browser asks for the optional `history` permission, and your history is matched on this device only. It is never sent or stored, and turning the setting off gives the permission back. Ask AI sends nothing itself: it opens the AI site you picked with your question in the address. Installing opens the welcome page on foyer.kv404.dev once; Foyer has no server of its own.
+The page runs under a strict Content Security Policy with Trusted Types. See [SECURITY.md](SECURITY.md) for the details and how to report an issue, and the [privacy policy](https://foyer.kv404.dev/privacy/).
 
-The page runs under a strict Content Security Policy with Trusted Types. Every link is checked before it is used, fetches send no cookies or referrer and are size-capped, and bookmarks are read only. See [SECURITY.md](SECURITY.md) for the full model and how to report an issue.
+## Credits
+
+Photos by NASA, and NASA/JPL/Space Science Institute for Saturn. NASA does not endorse Foyer. Weather by [Open-Meteo](https://open-meteo.com). Fonts under the SIL Open Font License.
 
 ## License
 
-[MIT](LICENSE). Copyright (c) 2026 Kv. Geist fonts by Vercel, under the SIL Open Font License 1.1.
+[MIT](LICENSE). Copyright (c) 2026 Kv.

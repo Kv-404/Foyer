@@ -1,7 +1,4 @@
-/* Foyer — sites that belong together, for the focus blocker. Blocking youtube.com also blocks
-   youtu.be, the no-cookie embed domain (DuckDuckGo's player, embeds on other sites), its images
-   and its video servers, so the site can't be reached through another door.
-   Loaded by background.js (importScripts) and by the page. */
+/* Sites that are secretly the same site. Block youtube.com and you get youtu.be, embeds and video servers too. */
 self.NT_BLOCK_ALIASES = {
   "youtube.com": ["youtu.be", "youtube-nocookie.com", "googlevideo.com", "ytimg.com", "youtubei.googleapis.com"],
   "instagram.com": ["instagr.am", "cdninstagram.com"],
@@ -18,7 +15,7 @@ self.NT_BLOCK_ALIASES = {
   "discord.com": ["discord.gg", "discordapp.com", "discordapp.net"],
   "snapchat.com": ["sc-cdn.net"],
 };
-/* every domain to block for a list of user-chosen domains */
+/* every domain to block for the ones you picked */
 self.NT_blockDomains = (sites) => {
   const out = new Set();
   for (const d of sites) {

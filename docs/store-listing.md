@@ -1,11 +1,11 @@
-# Chrome Web Store — Foyer 2.1.0
+# Chrome Web Store — Foyer 2.2.0
 
-Upload: `foyer-2.1.0.zip` (in this folder). Developer Dashboard → Foyer → **Package** → Upload new package.
+Upload: `foyer-2.2.0.zip` (in this folder). Developer Dashboard → Foyer → **Package** → Upload new package.
 
 The **name** and **summary** come from the zip (manifest), not from the dashboard:
 
 - Name: `Foyer – Private New Tab & Start Page`
-- Summary: `Private new tab: your sites, weather, news, a focus timer that blocks distractions, markets and themes. No ads, no tracking.`
+- Summary: `Private new tab: your sites, weather, tasks, a focus timer that blocks distractions, markets and themes. No ads, no tracking.`
 
 ---
 
@@ -14,39 +14,39 @@ The **name** and **summary** come from the zip (manifest), not from the dashboar
 ### Description (paste as is)
 
 ```
-Foyer is a calm, private new tab page for Chrome, Brave, Edge and other Chromium browsers. It starts empty and becomes yours in a one-minute setup.
+A new tab that wants nothing from you.
 
-PICK WHO IT'S FOR
-Start from a loadout and change anything after:
-• Simple: clock, weather, news and your sites
-• Student: a focus timer that blocks distracting sites
-• Developer: GitHub, site uptime, service status and local servers
-• Designer: your Pinterest boards as a mood board
-• Trader: a stock watchlist with a ticker tape
+Most new tab pages are loud: feeds, ads, trending stories. Foyer shows the time, a search bar and the few things you actually use. A short setup asks what you want and leaves the rest off.
 
 ON YOUR NEW TAB
-• Your sites as tiles with names. Add as many as you like and swipe for more. Keys 1–7 open tiles, 8 and 9 turn the page.
-• Search with Brave, Google, DuckDuckGo, Bing, Kagi and more, or press Shift+Enter to ask Claude, ChatGPT, Perplexity, Grok or Copilot. Your question opens in your own account.
-• Optional history suggestions: pages you have visited, matched on your device only. Off until you turn it on.
-• Weather and air quality, now and for the week.
-• News you pick, plus a Local tab for your country.
-• Focus timer: block YouTube, Instagram, Reddit, X and any site you choose, during a session or all the time. Short links, embeds and video players on other sites are blocked too.
-• Markets: indices and stocks from India, the US, Europe, Japan, crypto and more, with live prices, company search, market news and a scrolling ticker.
-• News you can edit: add or remove local and market feeds.
-• Pinterest: your public boards as a mood board.
-• A short daily brief that only speaks up when something matters.
+• A clock in nine styles, with the date and weather beside it
+• Your sites, one click or one number key away
+• Search with Brave, Google, DuckDuckGo, Bing, Kagi and more
+• Sums, units and money answered as you type
+• Shift+Enter asks Claude, ChatGPT, Perplexity, Grok or Copilot, in your own account
+• Your bookmarks as one quiet row, so you can hide the browser's bar
+
+TOOLS, ONLY IF YOU WANT THEM
+• My day: tasks, deadlines and notes
+• Focus: a timer that blocks the sites you choose
+• Markets: stocks, indices and crypto, with market news
+• Read later: right-click any page to save it
+• World clocks for up to four cities
+• Developer tools: your sites, service status, running ports and GitHub, as slim bars on the screen edge
 
 MAKE IT YOURS
-• Themes: Light, Dark, Ultra dark, Paper, Rose, Solarized, Midnight, Nord and Forest, with any accent colour.
-• Turn off anything: the greeting, the date, each progress bar, each line of the brief, the bookmarks bar.
+• Light, dark, pure black or automatic
+• A plain page, any colour, NASA photos, your own photo or looping video, or a Pinterest board
+• Nine fonts and any button colour
 
 PRIVATE BY DESIGN
-• No account, no ads, no analytics, no tracking.
-• Settings stay in your browser. Foyer has no server.
-• Extra access is asked for only when you turn a feature on.
+• No account, no ads, no analytics, no tracking
+• Tasks, notes, photos and settings stay in your browser. Foyer has no server
+• Extra access is asked for only when you turn a feature on
 • Open source: https://github.com/Kv-404/Foyer
 
-Website and help: https://foyer.kv404.dev
+Photos by NASA. NASA does not endorse Foyer.
+Website and live demo: https://foyer.kv404.dev
 ```
 
 ### Other fields
@@ -65,7 +65,7 @@ Website and help: https://foyer.kv404.dev
 | Asset | Size | Notes |
 |---|---|---|
 | Store icon | 128×128 PNG | `icons/icon128.png` |
-| Screenshots | 1280×800 (or 640×400), up to 5 | The current ones show 1.0. Suggested 2.1 set: home with tiles + ticker, Focus panel, Settings → Look (themes), tour "Who is this for?", Pinterest board. |
+| Screenshots | 1280×800, up to 5 | `docs/store/`, in order: 1-home, 2-customise, 3-myday, 4-markets, 5-weather. Remove the old ones first. |
 | Small promo tile | 440×280 PNG | Needed to be featured |
 | Marquee | 1400×560 PNG | Optional |
 
@@ -76,7 +76,7 @@ Website and help: https://foyer.kv404.dev
 ### Single purpose
 
 ```
-Foyer replaces the browser's new tab page with a private, customizable start page: your sites, search, weather, news and the tools you choose (focus timer with site blocker, markets, Pinterest boards), all on one screen.
+Foyer replaces the browser's new tab page with a private, customizable start page: a clock, search, your sites, weather and the tools you choose (tasks, focus timer with site blocker, markets, read later), all on one screen.
 ```
 
 ### Permission justifications
@@ -88,11 +88,13 @@ Foyer replaces the browser's new tab page with a private, customizable start pag
 | `favicon` | Shows each site's icon on the user's site tiles and bookmarks, from the browser's own icon cache. |
 | `geolocation` | Gets the user's approximate location (rounded to about 1 km) for local weather, only when they choose automatic location. They can pick a city instead. |
 | `history` (optional) | Optional. Requested only when the user turns on "Suggest from your history" in Settings → Search. Used to suggest pages they have visited while they type in Foyer's search bar. Matched on the device only; nothing is transmitted, stored or shared. The user can turn it off, which releases the permission. |
-| `storage` | Shares the focus timer and the list of sites to block between open tabs and the background worker, so blocking starts and ends at the right time. |
+| `storage` | Saves the user's tasks, notes, saved links and settings, and shares the focus timer and the list of sites to block between open tabs and the background worker. Everything stays on the device. |
 | `alarms` | Ends a focus session and lifts site blocking at the right moment, even when no Foyer tab is open. |
 | `declarativeNetRequestWithHostAccess` | Blocks the sites the user adds to the focus blocker, only during a focus session or when they choose "always". It acts only on sites the user has granted access to; nothing is blocked or changed otherwise. |
-| Host permissions | Fetches the data shown on the page: weather (Open-Meteo, AccuWeather, WAQI), news feeds, search suggestions, status pages, market prices and company search (Yahoo Finance) and GitHub. No cookies are sent. |
-| Optional host permissions (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`) | Asked for only when the user adds something that needs it: a site to monitor, a news feed, a Pinterest board, local news, a site to block, or their own local dev servers (localhost, when they turn on Local servers). Only that site is requested. |
+| `contextMenus` | **New in 2.2.** Adds one item, "Read later in Foyer", to the right-click menu when the user turns on Read later. |
+| `activeTab` | **New in 2.2.** When the user picks "Read later in Foyer" or presses its shortcut, reads the address and title of the current tab so it can be saved to their list on this device. Nothing else is read, and nothing is sent. |
+| Host permissions | Fetches the data shown on the page: weather (Open-Meteo, AccuWeather, WAQI), search suggestions, market prices, currency rates and company search (Yahoo Finance), market news feeds, status pages and GitHub. No cookies are sent. |
+| Optional host permissions (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`) | Asked for only when the user adds something that needs it: a site to monitor, a Pinterest board, a site to block, or their own local dev servers. Only that site is requested. |
 | Remote code | **No**, I am not using remote code. All code ships in the package. |
 
 ### Data usage
@@ -113,7 +115,7 @@ Tick all three certifications:
 |---|---|
 | Privacy policy URL | `https://foyer.kv404.dev/privacy/` |
 
-Before you submit 2.1, deploy the updated privacy policy (dated 7 December 2026, Foyer 2.1). It adds optional history suggestions and Yahoo Finance company search. Check the live page shows it.
+The live policy must show "Foyer 2.2" before you submit.
 
 ---
 
@@ -128,7 +130,7 @@ Before you submit 2.1, deploy the updated privacy policy (dated 7 December 2026,
 
 ## 4. Submit
 
-1. Upload `foyer-2.1.0.zip` on the Package tab.
+1. Upload `foyer-2.2.0.zip` on the Package tab.
 2. Fill sections 1–3 above.
 3. Click **Submit for review**. Edits saved without submitting stay as a draft and don't go live.
-4. Because of the new optional `history` permission, review may take a few days.
+4. Two new permissions (`contextMenus`, `activeTab`) mean the review may take a few days. Neither shows existing users a new warning.

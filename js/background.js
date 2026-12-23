@@ -1,87 +1,97 @@
-/* Foyer — background service worker.
-   - First install: open the welcome page on the website.
-   - Toolbar icon: open a new tab (Foyer).
-   - Site blocker, from chrome.storage.local
-       { block: { on, mode: "focus" | "always", sites: [domain] }, focus: { phase, endsAt, paused } }.
-     Blocking is active while it is on and (mode = always, or a focus session is running). Two layers:
-       1. a declarativeNetRequest rule that redirects the blocked sites before they load;
-       2. a tab watcher. Sites with their own service worker (YouTube, for one) serve navigations
-          without touching the network, so the rule never sees them; in-page navigation (pushState)
-          is invisible to it too. The watcher catches every address change in a tab and sends it
-          to blocked.html, and sweeps open tabs when blocking starts.
-     Both need only what the user granted when turning the blocker on: host access to the blocked
-     sites and their aliases ("declarativeNetRequestWithHostAccess" acts only on hosts it may access).
-     An alarm lifts blocking when the focus session ends, even with no Foyer tab open. */
-// A module worker: a static import is not a Trusted Types sink, unlike importScripts(), which the
-// page CSP (require-trusted-types-for 'script') blocks and which would stop this whole worker.
+/* The bouncer: toolbar icon, read later, site blocker.
+   Reads { block: { on, mode, sites }, focus: { phase, endsAt, paused } } from chrome.storage.local.
+   Two layers, because YouTube is a sneaky bastard:
+     1. a network rule that redirects blocked sites;
+     2. a tab watcher, for sites whose service worker or pushState skips the network.
+   An alarm lifts the block when the session ends. It works. Don't touch it. */
+// Module worker on purpose. importScripts() is a Trusted Types sink,
+// so our own CSP kills it and the whole worker dies. Found out the hard way.
 import "./blockmap.js";
 
-const WELCOME = "https://foyer.kv404.dev/welcome/";
 const RULE_PAGE = 1, RULE_ALL = 2;
 const ALL_TYPES = ["main_frame", "sub_frame", "media", "image", "xmlhttprequest", "script", "stylesheet", "font", "object", "ping", "websocket", "webtransport", "other"];
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const BLOCKED = chrome.runtime.getURL("blocked.html");
 
-let now = { active: false, sites: [], domains: [] };   // what is blocked right now (domains: sites + their aliases)
+let now = { active: false, sites: [], domains: [] };   // what's blocked right now, aliases included
 
-chrome.runtime.onInstalled.addListener(({ reason }) => {
-  if (reason === "install") chrome.tabs.create({ url: WELCOME });
-  sync();
-});
-chrome.runtime.onStartup.addListener(sync);
+chrome.runtime.onInstalled.addListener(() => layDownTheLaw());
+chrome.runtime.onStartup.addListener(layDownTheLaw);
 chrome.action.onClicked.addListener(() => chrome.tabs.create({}));
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && (changes.block || changes.focus)) sync();
+  if (area === "local" && (changes.block || changes.focus)) layDownTheLaw();
 });
-chrome.permissions.onAdded.addListener(sync);
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "focus-end") sync(); });
+chrome.permissions.onAdded.addListener(layDownTheLaw);
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "focus-end") layDownTheLaw(); });
 
-/* tab watcher: any address change in any tab */
+/* TAB WATCHER: any address change in any tab */
 chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   if (!info.url) return;
-  await running;
-  if (now.active && isBlocked(info.url)) send(tabId, info.url);
+  await busyBouncer;
+  if (now.active && isThisSiteForbidden(info.url)) throwThemOut(tabId, info.url);
 });
 
-function isBlocked(url) {
+function isThisSiteForbidden(url) {
   let h;
   try { const u = new URL(url); if (u.protocol !== "https:" && u.protocol !== "http:") return false; h = u.hostname.toLowerCase().replace(/^www\./, ""); }
   catch { return false; }
   return now.domains.some((d) => h === d || h.endsWith("." + d));
 }
-function send(tabId, url) {
+function throwThemOut(tabId, url) {
   chrome.tabs.update(tabId, { url: BLOCKED + "?u=" + encodeURIComponent(url) }).catch(() => {});
 }
-async function sweep() {
-  // only tabs on sites we hold host access to report their URL, which is exactly the blocked ones
-  const tabs = await chrome.tabs.query({}).catch(() => []);
-  for (const t of tabs) if (t.url && isBlocked(t.url)) send(t.id, t.url);
+async function kickOutTheSquatters() {
+  // we only see URLs of sites you gave us access to, so just the blocked ones
+  const watchTheTabs = await chrome.tabs.query({}).catch(() => []);
+  for (const t of watchTheTabs) if (t.url && isThisSiteForbidden(t.url)) throwThemOut(t.id, t.url);
 }
 
-let running = Promise.resolve();
-function sync() { running = running.then(apply, apply); return running; }
-sync(); // every time the worker wakes: rebuild what is blocked before any tab event is handled
+/* READ LATER: right-click a page or link, or press the shortcut. Only while the card is on. */
+async function showOrHideTheMenu() {
+  const { later } = await chrome.storage.local.get("later");
+  await chrome.contextMenus.removeAll();
+  if (later && later.on) chrome.contextMenus.create({ id: "later", title: "Read later in Foyer", contexts: ["page", "link", "selection", "image", "video"], documentUrlPatterns: ["http://*/*", "https://*/*"] });
+}
+async function saveForLater(url, title) {
+  if (!/^https?:\/\//i.test(url || "")) return;
+  const got = (await chrome.storage.local.get("desk.later"))["desk.later"], list = Array.isArray(got) ? got : [];
+  await chrome.storage.local.set({ "desk.later": [{ id: crypto.randomUUID(), url, title: String(title || "").slice(0, 200), read: false }, ...list.filter((x) => x && x.url !== url)].slice(0, 200) });
+  // a tick on the icon, so you know it worked
+  await chrome.action.setBadgeBackgroundColor({ color: "#1f8a5b" });
+  await chrome.action.setBadgeText({ text: "\u2713" });
+  setTimeout(() => chrome.action.setBadgeText({ text: "" }), 1800);
+}
+chrome.contextMenus.onClicked.addListener((info, tab) => { if (info.menuItemId === "later") saveForLater(info.linkUrl || info.pageUrl, info.linkUrl ? "" : tab && tab.title); });
+chrome.commands.onCommand.addListener(async (what, tab) => {
+  const { later } = await chrome.storage.local.get("later");
+  if (what === "read-later" && later && later.on && tab) saveForLater(tab.url, tab.title);
+});
+chrome.runtime.onInstalled.addListener(showOrHideTheMenu);
+chrome.runtime.onStartup.addListener(showOrHideTheMenu);
+chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c.later) showOrHideTheMenu(); });
 
-async function apply() {
+let busyBouncer = Promise.resolve();
+function layDownTheLaw() { busyBouncer = busyBouncer.then(enforceTheDamnRules, enforceTheDamnRules); return busyBouncer; }
+layDownTheLaw(); // the worker naps constantly, rebuild the list whenever it wakes
+
+async function enforceTheDamnRules() {
   const { block, focus } = await chrome.storage.local.get(["block", "focus"]);
   const t = Date.now();
-  const focusing = !!focus && focus.phase === "work" && !focus.paused && focus.endsAt > t;
+  const supposedToBeWorking = !!focus && focus.phase === "work" && !focus.paused && focus.endsAt > t;
   await chrome.alarms.clear("focus-end");
-  if (focusing) chrome.alarms.create("focus-end", { when: focus.endsAt + 500 });
+  if (supposedToBeWorking) chrome.alarms.create("focus-end", { when: focus.endsAt + 500 });
 
   const sites = (block && Array.isArray(block.sites) ? block.sites : [])
     .filter((d) => typeof d === "string" && DOMAIN.test(d)).slice(0, 100);
-  const active = !!block && block.on === true && sites.length > 0 && (block.mode === "always" || focusing);
+  const naughtyListRightNow = !!block && block.on === true && sites.length > 0 && (block.mode === "always" || supposedToBeWorking);
   const domains = self.NT_blockDomains(sites);
-  now = { active, sites, domains };
-  if (active) sweep();
+  now = { active: naughtyListRightNow, sites, domains };
+  if (naughtyListRightNow) kickOutTheSquatters();
 
   const dnr = chrome.declarativeNetRequest;
   if (!dnr) return;
-  /* Two rules. PAGE: the user's own sites open Foyer's blocked page (needs the host access granted
-     for them). ALL: those sites and every alias (embeds, short links, image and video servers) are
-     refused outright, in any frame and for any request (on hosts the user granted). */
-  const addRules = active ? [{
+  /* Rule 1: your sites land on our blocked page. Rule 2: their aliases (embeds, video servers) get told to fuck off. */
+  const writeTheRules = naughtyListRightNow ? [{
     id: RULE_PAGE,
     priority: 2,
     action: { type: "redirect", redirect: { regexSubstitution: BLOCKED + "?u=\\0" } },
@@ -94,13 +104,13 @@ async function apply() {
   }] : [];
   const old = await dnr.getDynamicRules();
   try {
-    await dnr.updateDynamicRules({ removeRuleIds: old.map((r) => r.id), addRules });
+    await dnr.updateDynamicRules({ removeRuleIds: old.map((r) => r.id), addRules: writeTheRules });
   } catch (e) {
     console.warn("blocker rules", e);
-    if (!active) return;
-    // older Chrome without webtransport, or a bad regex: plain blocking of everything still works
-    addRules.splice(0, 1);
-    addRules[0].condition.resourceTypes = ALL_TYPES.filter((t) => t !== "webtransport");
-    await dnr.updateDynamicRules({ removeRuleIds: old.map((r) => r.id), addRules }).catch((e2) => console.warn("blocker rules", e2));
+    if (!naughtyListRightNow) return;
+    // old Chrome or a dodgy regex: plain blocking still works
+    writeTheRules.splice(0, 1);
+    writeTheRules[0].condition.resourceTypes = ALL_TYPES.filter((t) => t !== "webtransport");
+    await dnr.updateDynamicRules({ removeRuleIds: old.map((r) => r.id), addRules: writeTheRules }).catch((e2) => console.warn("blocker rules", e2));
   }
 }

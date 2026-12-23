@@ -1,11 +1,6 @@
-/* Foyer — focus timer and site blocker (section "focus").
-   Timer state is shared by every tab and the background worker through NT.shared "focus":
-     { phase: "idle" | "work" | "rest" | "done", endsAt, paused (ms left, 0 = running), len (ms), today: { d, n } }
-   The blocker list lives in settings (focus.sites) and is mirrored to NT.shared "block" for
-   background.js, which owns the declarativeNetRequest rules. Blocking needs host access to the
-   blocked sites and their aliases (blockmap.js); it is asked for inside the click that turns
-   blocking on or adds a site (NT.focus.allowBlock), and a "Give permission" button shows while
-   any of it is missing. */
+/* Focus timer and blocker. Written while not focusing.
+   State, shared by every tab: { phase: "idle" | "work" | "rest" | "done", endsAt, paused, len, today: { d, n } }
+   background.js does the blocking, we just send it the list and get permission. */
 (() => {
   "use strict";
   const NT = window.NT;
@@ -16,9 +11,9 @@
 
   let st = { phase: "idle", endsAt: 0, paused: 0, len: 0, today: { d: today(), n: 0 } };
   let box = null, ticker = 0, started = false;
-  const view = {};
+  const whatsThePhase = {};
 
-  /* "https://www.YouTube.com/watch" | "youtube.com" → "youtube.com"; null if not a domain */
+  /* "https://www.YouTube.com/watch" → "youtube.com", or null */
   NT.toDomain = (v) => {
     let s = String(v || "").trim().toLowerCase();
     if (!s) return null;
@@ -27,26 +22,26 @@
     return DOMAIN.test(s) ? s : null;
   };
 
-  /* ───────── permission (must run first thing in a click handler) ───────── */
-  const originsFor = (sites) => {
+  /* PERMISSION: first thing in the click, or the browser ignores you */
+  const whatAccessWeNeed = (sites) => {
     const all = typeof self.NT_blockDomains === "function" ? self.NT_blockDomains(sites.filter((d) => DOMAIN.test(d))) : sites;
-    // https only: the manifest's optional_host_permissions is "https://*/*", and a request that names
-    // anything outside it is refused by the browser before any prompt is shown
+    // https only. Ask for anything not in the manifest
+    // and the browser refuses the lot without a word.
     return all.map((d) => `https://*.${d}/*`);
   };
   async function allowBlock(sites) {
     if (!NT.isExt || !chrome.permissions) return true;
-    const origins = originsFor(sites);
+    const origins = whatAccessWeNeed(sites);
     if (!origins.length) return true;
     try { return await chrome.permissions.request({ origins }); }
     catch (e) { console.error("blocker: permission request refused", e); NT.focus.lastError = String((e && e.message) || e); return false; }
   }
-  /* true when Foyer can't block every listed site yet */
-  async function missing(sites) {
+  /* true when we can't block everything on the list yet */
+  async function whatWeCantBlockYet(sites) {
     if (!NT.isExt || !chrome.permissions || !sites.length) return false;
-    try { return !(await chrome.permissions.contains({ origins: originsFor(sites) })); } catch { return true; }
+    try { return !(await chrome.permissions.contains({ origins: whatAccessWeNeed(sites) })); } catch { return true; }
   }
-  function mirrorBlock() {
+  function tellTheBouncer() {
     const f = NT.get("focus") || {};
     NT.shared.set("block", {
       on: !!f.block,
@@ -55,22 +50,22 @@
     });
   }
 
-  /* ───────── timer ───────── */
-  const left = () => (st.paused ? st.paused : Math.max(0, st.endsAt - Date.now()));
-  const running = () => (st.phase === "work" || st.phase === "rest") && !st.paused;
-  function counted() { return st.today && st.today.d === today() ? st.today.n : 0; }
-  function write(next) { st = { ...st, ...next }; NT.shared.set("focus", st); paint(); }
+  /* THE TIMER */
+  const sufferingLeft = () => (st.paused ? st.paused : Math.max(0, st.endsAt - Date.now()));
+  const areWeSuffering = () => (st.phase === "work" || st.phase === "rest") && !st.paused;
+  function didWeCountThatOne() { return st.today && st.today.d === today() ? st.today.n : 0; }
+  function saveTheSuffering(next) { st = { ...st, ...next }; NT.shared.set("focus", st); drawTheTorture(); }
 
-  function start(kind) {
+  function startSuffering(kind) {
     const mins = kind === "rest" ? NT.get("focus.rest") : NT.get("focus.work");
     const len = Math.max(1, Math.min(240, Number(mins) || 25)) * 60e3;
-    write({ phase: kind, len, endsAt: Date.now() + len, paused: 0 });
+    saveTheSuffering({ phase: kind, len, endsAt: Date.now() + len, paused: 0 });
   }
-  function pause() { if (running()) write({ paused: Math.max(1, st.endsAt - Date.now()) }); }
-  function resume() { if (st.paused) write({ endsAt: Date.now() + st.paused, paused: 0 }); }
-  function reset() { write({ phase: "idle", endsAt: 0, paused: 0, len: 0 }); }
+  function takeACryBreak() { if (areWeSuffering()) saveTheSuffering({ paused: Math.max(1, st.endsAt - Date.now()) }); }
+  function backToSuffering() { if (st.paused) saveTheSuffering({ endsAt: Date.now() + st.paused, paused: 0 }); }
+  function pretendItNeverHappened() { saveTheSuffering({ phase: "idle", endsAt: 0, paused: 0, len: 0 }); }
 
-  function chime() {
+  function ding() {
     try {
       const ac = new AudioContext();
       [0, 0.18].forEach((t, i) => {
@@ -84,172 +79,129 @@
         o.stop(ac.currentTime + t + 0.65);
       });
       setTimeout(() => ac.close(), 1500);
-    } catch { /* no audio: fine */ }
+    } catch { /* no sound, fine */ }
   }
-  function tick() {
-    if (running() && st.endsAt <= Date.now()) {
+  function everyFuckingSecond() {
+    if (areWeSuffering() && st.endsAt <= Date.now()) {
       if (st.phase === "work") {
-        const n = counted() + 1;
-        if (document.visibilityState === "visible") chime();
-        write({ phase: "done", endsAt: 0, paused: 0, today: { d: today(), n } });
+        const n = didWeCountThatOne() + 1;
+        if (document.visibilityState === "visible") ding();
+        saveTheSuffering({ phase: "done", endsAt: 0, paused: 0, today: { d: today(), n } });
       } else {
-        write({ phase: "idle", endsAt: 0, paused: 0 });
+        saveTheSuffering({ phase: "idle", endsAt: 0, paused: 0 });
       }
-      report();
+      tellEveryone();
       return;
     }
-    paintTime();
+    drawTheNumbers();
   }
-  function loop() {
+  function keepTicking() {
     clearInterval(ticker);
-    ticker = running() ? setInterval(tick, 1000) : 0;
-    paint();
-    tick();
+    ticker = areWeSuffering() ? setInterval(everyFuckingSecond, 1000) : 0;
+    drawTheTorture();
+    everyFuckingSecond();
   }
 
-  /* ───────── view ───────── */
-  const fmt = (ms) => { const s = Math.ceil(ms / 1000); return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
-  const SVGNS = "http://www.w3.org/2000/svg";
-  function ring() {
-    const s = document.createElementNS(SVGNS, "svg");
-    s.setAttribute("viewBox", "0 0 120 120");
-    s.setAttribute("class", "fx-ring");
-    s.setAttribute("aria-hidden", "true");
-    const bg = document.createElementNS(SVGNS, "circle");
-    const fg = document.createElementNS(SVGNS, "circle");
-    for (const c of [bg, fg]) { c.setAttribute("cx", "60"); c.setAttribute("cy", "60"); c.setAttribute("r", "54"); }
-    bg.setAttribute("class", "bg");
-    fg.setAttribute("class", "fg");
-    fg.setAttribute("pathLength", "100");
-    s.append(bg, fg);
-    view.arc = fg;
-    return s;
-  }
-  function btn(text, cls, fn) { const b = el("button", cls, text); b.type = "button"; b.onclick = fn; return b; }
-
-  function mount() {
+  /* THE PANEL */
+  const prettyClock = (ms) => { const s = Math.ceil(ms / 1000); return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
+  const K = NT.kit, { btn } = K;
+  function buildThePanel() {
     box = NT.$("focus");
     if (!box) return;
-    const face = el("div", "fx-face");
-    view.time = el("div", "fx-time mono", "25:00");
-    view.phase = el("div", "fx-phase mono label", "Ready");
-    const mid = el("div", "fx-mid");
-    mid.append(view.phase, view.time);
-    face.append(ring(), mid);
-
-    view.lens = el("div", "fx-lens");
-    view.actions = el("div", "fx-actions");
-    view.count = el("p", "fx-count mono");
-
-    const side = el("div", "fx-side");
-    view.blockHead = el("div", "fx-bhead");
-    view.blockList = el("ul", "fx-sites");
-    view.blockNote = el("p", "fx-note");
-    side.append(el("h3", "fx-h", "Blocked sites"), view.blockHead, view.blockList, view.blockNote);
-
-    const main = el("div", "fx-main");
-    main.append(face, view.lens, view.actions, view.count);
-    box.replaceChildren(main, side);
-    view.dock = document.querySelector('.dock-btn[data-sheet-open="focus"] span');
+    whatsThePhase.time = el("p", "fx-time", "25:00");
+    whatsThePhase.bar = el("i", "fx-bar");
+    whatsThePhase.lens = el("div", "fx-lens");
+    whatsThePhase.actions = el("p", "sh-acts");
+    whatsThePhase.count = el("p", "sh-say");
+    whatsThePhase.block = el("div", "rows");
+    whatsThePhase.sites = el("div", "fx-sites");
+    whatsThePhase.add = K.write({ label: "Add a site", ph: "example.com", onAdd: async (v) => {
+      const d = NT.toDomain(v), list = NT.get("focus.sites") || [];
+      if (!d) return "Write a site like youtube.com.";
+      if (list.includes(d)) return "It's already on the list.";
+      // you typed it in, so you want it blocked. First one switches the blocker on.
+      const first = !NT.get("focus.block") && !list.length;
+      if ((NT.get("focus.block") || first) && !(await allowBlock([...list, d]))) return "Your browser needs to allow that site first.";
+      NT.set("focus.sites", [...list, d]);
+      if (first) { NT.set("focus.blockMode", "focus"); NT.set("focus.block", true); }
+      return "";
+    } });
+    whatsThePhase.note = el("div", "sh-trouble");
+    whatsThePhase.head = K.title("Focus timer", " ");
+    box.replaceChildren(whatsThePhase.head, whatsThePhase.time, whatsThePhase.bar, whatsThePhase.lens, whatsThePhase.actions, whatsThePhase.count, K.sub("Blocked sites"), whatsThePhase.block, whatsThePhase.note, whatsThePhase.sites, whatsThePhase.add);
   }
 
-  /* every second: just the numbers */
-  function paintTime() {
+  /* every second, just the numbers */
+  function drawTheNumbers() {
     if (!box) return;
-    const ms = st.phase === "work" || st.phase === "rest" ? left() : (Number(NT.get("focus.work")) || 25) * 60e3;
+    const ms = st.phase === "work" || st.phase === "rest" ? sufferingLeft() : (Number(NT.get("focus.work")) || 25) * 60e3;
     const frac = st.len && (st.phase === "work" || st.phase === "rest") ? 1 - ms / st.len : 0;
-    view.time.textContent = fmt(ms);
-    view.arc.style.strokeDashoffset = String(100 - frac * 100);
-    document.title = running() ? `${fmt(ms)} · ${st.phase === "work" ? "Focus" : "Break"}` : "New Tab";
-    if (view.dock) view.dock.textContent = running() || st.paused ? fmt(ms) : "Focus";
+    whatsThePhase.time.textContent = prettyClock(ms);
+    whatsThePhase.bar.style.transform = `scaleX(${frac.toFixed(4)})`;
+    document.title = areWeSuffering() ? `${prettyClock(ms)} ${st.phase === "work" ? "Focus" : "Break"}` : "New Tab";
+    NT.emit("focus-tick"); // the dock
   }
-  /* on any change: the whole sheet */
-  function paint() {
+  /* Two switches: during sessions, or all the time. */
+  async function groundYourself(on, always) {
+    if (on && !NT.get("focus.block") && !(await allowBlock(NT.get("focus.sites") || []))) { whatsThePhase.note.replaceChildren(el("p", null, "Your browser didn't allow it, so nothing is blocked.")); return; }
+    NT.set("focus.blockMode", always ? "always" : "focus");
+    NT.set("focus.block", on);
+  }
+  /* real change: redraw it all */
+  let whichLengthButton = 0;
+  function drawTheTorture() {
     if (!box) return;
-    paintTime();
-    box.dataset.phase = st.phase;
-    box.dataset.paused = String(!!st.paused);
-    view.phase.textContent = st.phase === "work" ? (st.paused ? "Paused" : "Focus") : st.phase === "rest" ? "Break" : st.phase === "done" ? "Done. Nice." : "Ready";
-    // actions
-    const a = [];
-    if (st.phase === "idle") a.push(btn("Start focus", "btn", () => start("work")));
-    else if (st.phase === "done") a.push(btn(`Take a ${NT.get("focus.rest")} min break`, "btn", () => start("rest")), btn("Focus again", "btn ghost", () => start("work")));
-    else {
-      a.push(st.paused ? btn("Resume", "btn", resume) : btn("Pause", "btn", pause));
-      a.push(btn(st.phase === "rest" ? "Skip break" : "Stop", "btn ghost", reset));
-    }
-    view.actions.replaceChildren(...a);
+    drawTheNumbers();
+    const run = st.phase === "work" || st.phase === "rest", rest = NT.get("focus.rest"), work = Number(NT.get("focus.work")) || 25, n = didWeCountThatOne();
+    whatsThePhase.head.lastChild.textContent = st.phase === "work" ? (st.paused ? "Paused." : "You're in a session.") : st.phase === "rest" ? "You're on a break." : st.phase === "done" ? "That session is done." : "";
+    whatsThePhase.actions.replaceChildren(...(st.phase === "idle" ? [btn("Start", "btn", () => startSuffering("work"))]
+      : st.phase === "done" ? [btn(`Take ${rest} minutes off`, "btn", () => startSuffering("rest")), btn("Go again", "ulink", () => startSuffering("work"))]
+        : [st.paused ? btn("Resume", "btn", backToSuffering) : btn("Pause", "btn", takeACryBreak), btn(st.phase === "rest" ? "Skip the break" : "Stop", "ulink", pretendItNeverHappened)]));
+    whatsThePhase.lens.hidden = run;
+    if (whichLengthButton !== work) { whichLengthButton = work; whatsThePhase.lens.replaceChildren(NT.choose({ label: "Minutes", cls: "words", value: work, options: [...new Set([15, 25, 50, 90, work])].sort((a, b) => a - b).map((m) => ({ value: m, label: String(m) })), onPick: (m) => { whichLengthButton = m; NT.set("focus.work", m); } }), el("span", null, "minutes")); }
+    whatsThePhase.count.textContent = n ? `${n} session${n === 1 ? "" : "s"} today.` : "";
 
-    // lengths (only before a session)
-    const work = Number(NT.get("focus.work")) || 25;
-    view.lens.hidden = st.phase === "work" || st.phase === "rest";
-    view.lens.replaceChildren(...[15, 25, 50, 90].map((m) => {
-      const b = btn(m + " min", "text-btn", () => NT.set("focus.work", m));
-      b.setAttribute("aria-pressed", String(m === work));
-      return b;
-    }));
-    const n = counted();
-    view.count.textContent = n ? `${n} session${n === 1 ? "" : "s"} today` : "No sessions yet today";
-
-    // blocker
-    const f = NT.get("focus") || {};
-    const sites = Array.isArray(f.sites) ? f.sites : [];
-    const sw = el("button", "switch");
-    sw.type = "button";
-    sw.setAttribute("role", "switch");
-    sw.setAttribute("aria-checked", String(!!f.block));
-    sw.setAttribute("aria-label", "Block sites");
-    sw.onclick = async () => {
-      if (!f.block) { const ok = await allowBlock(sites); if (!ok) { view.blockNote.textContent = NT.focus.lastError ? `The browser refused the request: ${NT.focus.lastError}` : "Permission wasn't given, so blocking stays off."; return; } }
-      NT.set("focus.block", !f.block);
-    };
-    const mode = btn(f.blockMode === "always" ? "Always" : "During focus", "text-btn", () => NT.set("focus.blockMode", f.blockMode === "always" ? "focus" : "always"));
-    mode.title = "When to block: only while a focus session runs, or always";
-    const live = f.block && sites.length && (f.blockMode === "always" || (st.phase === "work" && !st.paused));
-    const state = !f.block ? "Off" : !sites.length ? "On · add sites" : live ? "Blocking now" : "Waits for focus";
-    const lab = el("span", "fx-blabel", state);
-    lab.dataset.live = String(!!live);
-    view.blockHead.replaceChildren(sw, lab, mode);
-    view.blockList.replaceChildren(...(sites.length ? sites.map((d) => {
-      const li = el("li", "fx-site");
-      const img = NT.favicon("https://" + d, 32);
-      if (img) li.append(img);
-      li.append(el("span", null, d));
-      return li;
-    }) : [el("li", "fx-empty", "No sites yet.")]));
-    const edit = btn("Edit sites", "text-btn", () => { NT.sheet.close(); NT.settings && NT.settings.open("focus"); });
-    view.blockNote.replaceChildren(edit);
-    if (f.block && sites.length) missing(sites).then((need) => {
+    // the blocker
+    const f = NT.get("focus") || {}, sites = Array.isArray(f.sites) ? f.sites : [];
+    whatsThePhase.block.replaceChildren(
+      K.toggle({ label: "Block during sessions", hint: sites.length ? "" : "Turns on when you add a site.", isOn: () => NT.get("focus.block"), flip: () => groundYourself(!NT.get("focus.block"), false) }),
+      K.toggle({ label: "Block all the time", isOn: () => NT.get("focus.block") && NT.get("focus.blockMode") === "always", flip: () => groundYourself(true, !(NT.get("focus.block") && NT.get("focus.blockMode") === "always")) }));
+    whatsThePhase.sites.replaceChildren(...(sites.length ? [K.words(sites.map((d) => ({ label: d, isOn: () => (NT.get("focus.sites") || []).includes(d), flip: () => NT.set("focus.sites", (NT.get("focus.sites") || []).filter((x) => x !== d)) })))] : []));
+    whatsThePhase.note.replaceChildren();
+    if (f.block && sites.length) whatWeCantBlockYet(sites).then((need) => {
       if (!need) return;
-      const give = btn("Give permission", "btn", async () => { if (await allowBlock(sites)) paint(); });
-      const warn = el("p", "fx-warn", "Foyer needs your permission to block these sites. Until then it can't stop them.");
-      view.blockNote.replaceChildren(warn, give, edit);
-      lab.textContent = "Needs permission";
-      lab.dataset.live = "false";
+      const p = el("p", null, "Your browser hasn't allowed Foyer to block these yet. ");
+      p.append(btn("Allow", "ulink", async () => { if (await allowBlock(sites)) drawTheTorture(); }));
+      whatsThePhase.note.replaceChildren(p);
     });
   }
 
-  function report() {
-    NT.report("focus", { phase: st.phase, left: left(), paused: !!st.paused, n: counted() });
+  function tellEveryone() {
+    NT.report("focus", { phase: st.phase, left: sufferingLeft(), paused: !!st.paused, n: didWeCountThatOne() });
   }
 
-  NT.focus = { allowBlock, missing, start, mirrorBlock, originsFor };
+  /* What the dock shows: phase, time, how far along, today's count. */
+  function now() {
+    const on = st.phase === "work" || st.phase === "rest", ms = on ? sufferingLeft() : (Number(NT.get("focus.work")) || 25) * 60e3;
+    return { phase: st.phase, paused: !!st.paused, text: prettyClock(ms), frac: on && st.len ? 1 - ms / st.len : 0, n: didWeCountThatOne() };
+  }
+  NT.focus = { allowBlock, missing: whatWeCantBlockYet, start: startSuffering, pause: takeACryBreak, resume: backToSuffering, reset: pretendItNeverHappened, now, mirrorBlock: tellTheBouncer, originsFor: whatAccessWeNeed };
 
   NT.register("focus", {
     async init() {
       if (started) return;
       started = true;
-      mount();
+      buildThePanel();
       const saved = await NT.shared.get("focus");
       if (saved && typeof saved === "object") st = { ...st, ...saved };
-      NT.shared.on("focus", (v) => { if (v && typeof v === "object") { st = { ...st, ...v }; loop(); report(); } });
+      NT.shared.on("focus", (v) => { if (v && typeof v === "object") { st = { ...st, ...v }; keepTicking(); tellEveryone(); } });
       NT.on("settings", ({ path }) => {
-        if (NT.touches(path, "focus")) { paint(); if (path !== "focus.work" && path !== "focus.rest") mirrorBlock(); }
+        if (NT.touches(path, "focus")) { drawTheTorture(); if (path !== "focus.work" && path !== "focus.rest") tellTheBouncer(); }
       });
-      mirrorBlock();
-      loop();
-      report();
-      setInterval(report, 30e3);
+      tellTheBouncer();
+      keepTicking();
+      tellEveryone();
+      setInterval(tellEveryone, 30e3);
     },
   });
 })();
