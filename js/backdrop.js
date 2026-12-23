@@ -179,8 +179,8 @@
     if (my === onlyTheLastOneCounts) { sig = s; darknessMyOldFriend("0"); slapItOnTheWall(img); }
   }
 
-  /* PINTEREST WALL: columns around the middle, lower ones start under the cards. Don't touch the numbers. */
-  const wall = NT.$("wall"), ask = NT.$("ask"), core = NT.$("core");
+  /* PINTEREST WALL: columns around the middle, lower ones start under your sites. Only this scrolls, the page stays put. Don't touch the numbers. */
+  const wall = NT.$("wall"), ask = NT.$("ask"), core = NT.$("core"), lid = NT.$("lid");
   const ROWS = [[340, 230, 330, 260], [230, 300, 220, 310], [280, 210, 320, 240], [220, 310, 240, 300], [300, 230, 330, 250], [250, 330, 230, 320]];
   let shape = "", waitingOnPinterest = "", whatPinterestSaid = "", shapesWeKnow = NT.store.get("pin.ratio") || {}, saveT = 0, whatWeAlreadyAsked = "";
   const whatBoardsDoWeHave = () => NT.get("pinterest.boards") || [];
@@ -212,11 +212,11 @@
     f.append(i, go);
     ask.replaceChildren(el("h2", null, "Your Pinterest board goes here"), el("p", null, "Paste the link to any public board. You don't need to sign in."), f, msg);
   }
-  /* the page never scrolls, so each tab starts at a different pin */
+  /* each tab starts at a different pin, or you'd only ever see the newest ones */
   const spinTheFuckingWheel = (l) => { const i = Math.floor(diceRoll * l.length); return [...l.slice(i), ...l.slice(0, i)]; };
   async function buildTheFuckingWall() {
     if (!wall) return;
-    if (document.documentElement.dataset.bg !== "pinterest") { if (shape) { shape = ""; wall.replaceChildren(); core.style.maxWidth = core.style.margin = ""; } begForABoard(false); return; }
+    if (document.documentElement.dataset.bg !== "pinterest") { if (shape) { shape = ""; wall.replaceChildren(); wall.removeAttribute("data-scroll"); core.style.maxWidth = core.style.margin = ""; } begForABoard(false); return; }
     const st = NT.state.pinterest, items = whatBoardsDoWeHave().length && st && st.wall ? spinTheFuckingWheel(st.wall.filter((p) => /^https:\/\/i\.pinimg\.com\//.test(p.img))) : [];
     if (items.length) waitingOnPinterest = "";
     if (whatBoardsDoWeHave().length && st && (st.none || st.error) && waitingOnPinterest) { whatPinterestSaid = "That board is private or the link is wrong. Try a public one."; waitingOnPinterest = ""; NT.set("pinterest.boards", []); return; }
@@ -227,24 +227,43 @@
     core.style.maxWidth = side ? Math.floor(w - 2 * (cw + gap)) + "px" : "";
     core.style.margin = side ? "0 auto" : "";
     const drop = Math.ceil(core.offsetTop + [...core.children].reduce((m, c) => (c.hidden ? m : Math.max(m, c.offsetTop + c.offsetHeight)), 0)) - wall.offsetTop + 34, low = Math.max(innerHeight - wall.offsetTop, drop + 200);
-    const s = JSON.stringify([n, Math.round(cw), drop, low, items.map((p) => [p.img, shapesWeKnow[p.img] || 0])]);
+    const s = JSON.stringify([n, Math.round(cw), drop, low, items.map((p) => p.img)]);
     if (s === shape) return;
     shape = s;
+    // the middle pins slide under this, so your clock never sits on somebody's kitchen
+    Object.assign(lid.style, { left: side ? wall.offsetLeft + cw + gap - 7 + "px" : "0px", right: side ? wall.offsetLeft + cw + gap - 7 + "px" : "0px", height: wall.offsetTop + drop - 20 + "px" });
+    const stood = wall.scrollTop;
+    wall.toggleAttribute("data-scroll", items.length > 0);
     const cols = Array.from({ length: n }, (_, c) => { const d = el("div", "wall-col"), under = !side || (c > 0 && c < n - 1); d.style.paddingTop = under ? drop + "px" : "0"; return { d, h: under ? drop : 0, c, k: 0 }; });
+    const howTall = (u) => Math.min(cw * (shapesWeKnow[u] || 1.3), 560);
     const put = (c, node, h) => { node.style.height = Math.round(h) + "px"; c.d.append(node); c.h += h + gap; c.k++; };
     for (const p of items) {
       const c = cols.reduce((a, b) => (b.h < a.h - 1 ? b : a)), a = NT.link(p.url, "pn"), img = new Image();
-      img.alt = p.title || ""; img.decoding = "async"; img.referrerPolicy = "no-referrer";
-      img.onload = () => { if (img.naturalWidth && rememberThisShape(p.img, img.naturalHeight / img.naturalWidth)) { clearTimeout(doItAgainTimer); doItAgainTimer = setTimeout(buildTheFuckingWall, 120); } };
+      img.loading = "lazy"; img.alt = p.title || ""; img.decoding = "async"; img.referrerPolicy = "no-referrer";
+      // found out its real shape? Fix that one pin. Rebuilding the lot mid-scroll made people seasick (me)
+      img.onload = () => { if (img.naturalWidth && rememberThisShape(p.img, img.naturalHeight / img.naturalWidth)) a.style.height = Math.round(howTall(p.img)) + "px"; };
       img.src = p.img;
       if (p.title) a.title = p.title;
       a.append(img);
-      put(c, a, Math.min(cw * (shapesWeKnow[p.img] || 1.3), 560));
+      put(c, a, howTall(p.img));
     }
     // empty frames to the bottom, never the same pin twice
     for (const c of cols) while (c.h < low) { const f = el("div", "pn"); f.setAttribute("aria-hidden", "true"); put(c, f, ROWS[c.c % 6][c.k % 4]); }
     wall.replaceChildren(...cols.map((c) => c.d));
+    wall.scrollTop = stood;
   }
+  /* Scroll anywhere and the pins move, even with the mouse over the clock. */
+  const canTheWallMove = () => wall && wall.hasAttribute("data-scroll");
+  NT.$("stage").addEventListener("wheel", (e) => {
+    if (!canTheWallMove() || e.defaultPrevented || e.ctrlKey || e.target.closest(".wall, .search-panel, .spot")) return;
+    wall.scrollTop += e.deltaY * (e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? innerHeight : 1);
+  }, { passive: true });
+  document.addEventListener("keydown", (e) => {
+    const by = { PageDown: 0.85, PageUp: -0.85, " ": e.shiftKey ? -0.85 : 0.85 }[e.key], d = document.documentElement;
+    if (!by || !canTheWallMove() || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || d.dataset.sheet || "settings" in d.dataset || "setup" in d.dataset || (e.target.closest && e.target.closest("input, textarea, select, button, a, [contenteditable]"))) return;
+    e.preventDefault();
+    wall.scrollBy({ top: by * wall.clientHeight, behavior: NT.calm() ? "auto" : "smooth" });
+  });
   let doItAgainTimer = 0;
   const watch = window.ResizeObserver ? new ResizeObserver(() => { clearTimeout(doItAgainTimer); doItAgainTimer = setTimeout(buildTheFuckingWall, 30); }) : null;
   if (watch) for (const c of core.children) watch.observe(c);

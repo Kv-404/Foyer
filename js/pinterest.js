@@ -56,7 +56,7 @@
     const pins = res.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
     if (boards.length && !pins.length && res.every((r) => r.status === "rejected")) throw new Error("pinterest unreachable");
     const seen = new Set();
-    return pins.filter((p) => !seen.has(p.img) && seen.add(p.img)).sort((a, b) => b.t - a.t).slice(0, 90);
+    return pins.filter((p) => !seen.has(p.img) && seen.add(p.img)).sort((a, b) => b.t - a.t).slice(0, 400);
   }
 
   let data = null;
@@ -72,7 +72,7 @@
     await NT.cached(boardsFingerprint(), TTL, raidAllTheBoards, (v) => {
       data = Array.isArray(v) ? v : data || [];
      
-      NT.report("pinterest", data.length ? { wall: data.slice(0, 60).map((p) => ({ img: p.img, url: p.url, title: p.title })) } : { none: true });
+      NT.report("pinterest", data.length ? { wall: data.map((p) => ({ img: p.img, url: p.url, title: p.title })) } : { none: true });
     });
   }
 

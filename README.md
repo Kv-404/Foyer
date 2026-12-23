@@ -39,7 +39,7 @@ A short setup asks what you want and leaves the rest off. Nothing on the page ev
 
 ## Make it yours
 
-Light, dark, pure black or automatic. A plain page, any colour, nine NASA photos, your own photo or video, or a Pinterest board. Nine fonts, any button colour, and blurred, tinted or solid menus.
+Light, dark, pure black or automatic. A plain page, any colour, nine NASA photos, your own photo or video, or a Pinterest board whose pins scroll behind the page. Nine fonts, any button colour, and blurred, tinted or solid menus.
 
 <p align="center"><img src="docs/screenshots/customise.jpg" alt="The Customise panel with nine clocks and nine fonts, beside a pink page in an elegant italic font" width="100%"></p>
 

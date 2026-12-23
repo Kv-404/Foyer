@@ -211,8 +211,10 @@ body { height: 100vh; min-height: 0; padding-bottom: var(--tape, 0px); overflow:
 
 /* YOUR PINTEREST BOARD, all around the page */
 .wall { position: absolute; inset: 50px 24px 0; overflow: hidden; z-index: 0; display: flex; gap: 14px; }
-:root:not([data-bg="pinterest"]) .wall { display: none; }
-.wall-col { flex: 1; min-width: 0; }
+.wall[data-scroll] { overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 90px; } .wall[data-scroll]::-webkit-scrollbar { display: none; } /* it scrolls, everything else stays where it is */
+.lid { position: absolute; z-index: 1; top: 0; background: var(--page); pointer-events: none; } .lid::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 20px; background: linear-gradient(var(--page), transparent); }
+:root:not([data-bg="pinterest"]) :is(.wall, .lid) { display: none; }
+.wall-col { flex: 1; min-width: 0; height: max-content; }
 .pn { display: block; margin-bottom: 14px; border-radius: 18px; overflow: hidden; background: var(--soft); }
 .pn img { width: 100%; height: 100%; display: block; object-fit: cover; } a.pn { transition: transform .16s ease-out; } a.pn:hover { transform: scale(1.015); }
 :root[data-bg="pinterest"] .core { justify-content: flex-start; padding-top: 34px; pointer-events: none; } :root[data-bg="pinterest"] .core > * { pointer-events: auto; }
