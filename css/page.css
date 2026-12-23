@@ -186,7 +186,7 @@ body { height: 100vh; min-height: 0; padding-bottom: var(--tape, 0px); overflow:
 :root[data-editing] .pin { user-select: none; }
 
 /* THE EDGES: slim bars, one per thing, a big gap between tools. Point at them and they stretch open right there */
-.edge { position: absolute; z-index: 4; top: 50%; transform: translateY(-50%); display: grid; gap: 38px; } .edge[hidden] { display: none; }
+.edge { position: absolute; z-index: 4; top: 50%; transform: translateY(-50%); display: grid; gap: 66px; } .edge[hidden] { display: none; }
 .edge-l { left: 0; } .edge-r { right: 0; justify-items: end; }
 .spot { position: relative; isolation: isolate; width: 30px; padding: 0 5px; outline: none; color: var(--p-ink); font-size: 14.5px; --ink: var(--p-ink); --muted: color-mix(in srgb, var(--p-ink) 76%, transparent); transition: width .55s var(--boing); } .spot[hidden] { display: none; }
 .spot:is(:hover, :focus-within) { width: min(290px, 80vw); z-index: 2; --up: var(--p-up); --warn: var(--p-warn); --down: var(--p-down); --git: var(--p-git); }
@@ -204,16 +204,21 @@ body { height: 100vh; min-height: 0; padding-bottom: var(--tape, 0px); overflow:
 :root[data-tools] .core { padding-inline: 44px; } :root[data-tools] .wall { left: 38px; right: 38px; }
 @container (max-width: 1100px) { .pin { width: 72px; } .pins-list { gap: 14px 8px; } }
 @media (max-height: 780px) { .core { gap: 18px !important; padding-bottom: 34px; } }
-@media (max-height: 700px) { .core { gap: 14px !important; padding-bottom: 16px; padding-top: 0 !important; } .clock { font-size: 48px; } .hello { margin-top: 4px !important; font-size: 18px; } }
+@media (max-height: 700px) { .edge { gap: 52px; } .core { gap: 14px !important; padding-bottom: 16px; padding-top: 0 !important; } .clock { font-size: 48px; } .hello { margin-top: 4px !important; font-size: 18px; } }
 @container (max-width: 700px) { :root[data-clock="words"] .date { display: none; } }
 @container (max-width: 520px) { .wx-t span { display: none; } .clock { font-size: 50px; } .now { gap: 14px; } .core { padding-inline: 18px; }   .bmarks { visibility: hidden; } }
 .credit { position: absolute; left: 28px; bottom: 20px; z-index: 2; font-size: 13px; color: rgb(255 255 255 / .92); } .credit:hover { text-decoration: underline; }
 
 /* YOUR PINTEREST BOARD, all around the page */
-.wall { position: absolute; inset: 50px 24px 0; overflow: hidden; z-index: 0; display: flex; gap: 14px; }
+.wall { position: absolute; inset: 0 24px 0; overflow: hidden; z-index: 0; display: flex; gap: 14px; }
 .wall[data-scroll] { overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 90px; } .wall[data-scroll]::-webkit-scrollbar { display: none; } /* it scrolls, everything else stays where it is */
-.lid { position: absolute; z-index: 1; top: 0; background: var(--page); pointer-events: none; } .lid::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 20px; background: linear-gradient(var(--page), transparent); }
-:root:not([data-bg="pinterest"]) :is(.wall, .lid) { display: none; }
+:root:not([data-bg="pinterest"]) .wall { display: none; }
+/* pins passing behind: everything you read gets a frosted plate, everything else gets out of their way */
+:root[data-drift] { --w-bg: var(--p-card); --goo: var(--p-card); --s-bg: color-mix(in srgb, var(--p-card) 72%, transparent); --s-fx: blur(24px) saturate(1.4); } :root[data-drift][data-mode="light"] { --s-bg: color-mix(in srgb, var(--p-card) 84%, transparent); }
+:root[data-drift][data-effect="tint"][data-effect] { --s-bg: color-mix(in srgb, var(--tint) 92%, transparent); } :root[data-drift][data-effect="solid"] { --s-bg: var(--p-card); --s-fx: none; }
+:root[data-bg="pinterest"] :is(.hero, .pins, .top) { position: relative; } :root[data-bg="pinterest"] :is(.hero, .pins, .top)::before { content: ""; position: absolute; z-index: -1; inset: -12px -28px; border-radius: 30px; background: var(--s-bg); backdrop-filter: var(--s-fx); opacity: 0; transition: opacity .2s ease-out; pointer-events: none; }
+:root[data-bg="pinterest"] .pins::before { inset: -14px -22px -12px; } :root[data-bg="pinterest"] .top::before { inset: 0; border-radius: 0; } :root[data-drift] :is(.hero, .pins, .top)::before { opacity: 1; }
+:root[data-bg="pinterest"] :is(.search-bar, .dock, .ico) { transition: background-color .2s ease-out; } :root[data-drift] .pins .ico { background: color-mix(in srgb, var(--ink) 9%, transparent); backdrop-filter: none; } :root[data-drift] :is(.top, .hero, .pins) { --muted: color-mix(in srgb, var(--p-ink) 92%, transparent); } :root[data-drift] .ico[style*="--brand"] { color: var(--ink); }
 .wall-col { flex: 1; min-width: 0; height: max-content; }
 .pn { display: block; margin-bottom: 14px; border-radius: 18px; overflow: hidden; background: var(--soft); }
 .pn img { width: 100%; height: 100%; display: block; object-fit: cover; } a.pn { transition: transform .16s ease-out; } a.pn:hover { transform: scale(1.015); }

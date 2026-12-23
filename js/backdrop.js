@@ -180,7 +180,7 @@
   }
 
   /* PINTEREST WALL: columns around the middle, lower ones start under your sites. Only this scrolls, the page stays put. Don't touch the numbers. */
-  const wall = NT.$("wall"), ask = NT.$("ask"), core = NT.$("core"), lid = NT.$("lid");
+  const wall = NT.$("wall"), ask = NT.$("ask"), core = NT.$("core");
   const ROWS = [[340, 230, 330, 260], [230, 300, 220, 310], [280, 210, 320, 240], [220, 310, 240, 300], [300, 230, 330, 250], [250, 330, 230, 320]];
   let shape = "", waitingOnPinterest = "", whatPinterestSaid = "", shapesWeKnow = NT.store.get("pin.ratio") || {}, saveT = 0, whatWeAlreadyAsked = "";
   const whatBoardsDoWeHave = () => NT.get("pinterest.boards") || [];
@@ -216,7 +216,7 @@
   const spinTheFuckingWheel = (l) => { const i = Math.floor(diceRoll * l.length); return [...l.slice(i), ...l.slice(0, i)]; };
   async function buildTheFuckingWall() {
     if (!wall) return;
-    if (document.documentElement.dataset.bg !== "pinterest") { if (shape) { shape = ""; wall.replaceChildren(); wall.removeAttribute("data-scroll"); core.style.maxWidth = core.style.margin = ""; } begForABoard(false); return; }
+    if (document.documentElement.dataset.bg !== "pinterest") { if (shape) { shape = ""; wall.replaceChildren(); wall.removeAttribute("data-scroll"); arePinsBehindUs(); core.style.maxWidth = core.style.margin = ""; } begForABoard(false); return; }
     const st = NT.state.pinterest, items = whatBoardsDoWeHave().length && st && st.wall ? spinTheFuckingWheel(st.wall.filter((p) => /^https:\/\/i\.pinimg\.com\//.test(p.img))) : [];
     if (items.length) waitingOnPinterest = "";
     if (whatBoardsDoWeHave().length && st && (st.none || st.error) && waitingOnPinterest) { whatPinterestSaid = "That board is private or the link is wrong. Try a public one."; waitingOnPinterest = ""; NT.set("pinterest.boards", []); return; }
@@ -230,11 +230,9 @@
     const s = JSON.stringify([n, Math.round(cw), drop, low, items.map((p) => p.img)]);
     if (s === shape) return;
     shape = s;
-    // the middle pins slide under this, so your clock never sits on somebody's kitchen
-    Object.assign(lid.style, { left: side ? wall.offsetLeft + cw + gap - 7 + "px" : "0px", right: side ? wall.offsetLeft + cw + gap - 7 + "px" : "0px", height: wall.offsetTop + drop - 20 + "px" });
     const stood = wall.scrollTop;
     wall.toggleAttribute("data-scroll", items.length > 0);
-    const cols = Array.from({ length: n }, (_, c) => { const d = el("div", "wall-col"), under = !side || (c > 0 && c < n - 1); d.style.paddingTop = under ? drop + "px" : "0"; return { d, h: under ? drop : 0, c, k: 0 }; });
+    const cols = Array.from({ length: n }, (_, c) => { const d = el("div", "wall-col"), under = !side || (c > 0 && c < n - 1); const from = under ? drop : 50; d.style.paddingTop = from + "px"; return { d, h: from, c, k: 0 }; });
     const howTall = (u) => Math.min(cw * (shapesWeKnow[u] || 1.3), 560);
     const put = (c, node, h) => { node.style.height = Math.round(h) + "px"; c.d.append(node); c.h += h + gap; c.k++; };
     for (const p of items) {
@@ -251,7 +249,11 @@
     for (const c of cols) while (c.h < low) { const f = el("div", "pn"); f.setAttribute("aria-hidden", "true"); put(c, f, ROWS[c.c % 6][c.k % 4]); }
     wall.replaceChildren(...cols.map((c) => c.d));
     wall.scrollTop = stood;
+    arePinsBehindUs();
   }
+  /* Pins behind the clock? Then the clock, sites and bookmarks sit on frosted glass-ish stuff so you can read them. Back at the top, it's gone. */
+  const arePinsBehindUs = () => document.documentElement.toggleAttribute("data-drift", canTheWallMove() && wall.scrollTop > 6);
+  if (wall) wall.addEventListener("scroll", arePinsBehindUs, { passive: true });
   /* Scroll anywhere and the pins move, even with the mouse over the clock. */
   const canTheWallMove = () => wall && wall.hasAttribute("data-scroll");
   NT.$("stage").addEventListener("wheel", (e) => {

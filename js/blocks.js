@@ -233,8 +233,11 @@
     const s = NT.state.github, u = NT.get("github.user");
     if (!u) return G.set("idle", ADD);
     if (!s) return G.set("wait", "Checking");
-    const n = (s.openPRs || 0) + (s.openIssues || 0);
-    G.set(n ? "git" : "idle", n ? "" : "Nothing waiting", n ? [s.openPRs ? oneLittleLine(many(s.openPRs, "pull request"), "https://github.com/pulls", "git", "open") : null, s.openIssues ? oneLittleLine(many(s.openIssues, "issue"), "https://github.com/issues", "git", "open") : null].filter(Boolean) : []);
+    const list = [], p = s.push;
+    if (p && p.repo) { const li = oneLittleLine(`Pushed to ${p.repo}`, NT.safeUrl(p.url) || "", "up", K.ago(p.t)); li.title = p.what || ""; list.push(li); } // proof I did something today
+    if (s.openPRs) list.push(oneLittleLine(many(s.openPRs, "pull request"), "https://github.com/pulls", "git", "open"));
+    if (s.openIssues) list.push(oneLittleLine(many(s.openIssues, "issue"), "https://github.com/issues", "git", "open"));
+    G.set(list.length ? "on" : "idle", list.length ? "" : "Nothing waiting", list);
   }
 
   const SW = slimJims("projects", "My sites");
@@ -266,7 +269,7 @@
     if (NT.touches(path, "github")) paintProofOfWork();
     if (["services", "projects", "sections"].some((k) => NT.touches(path, k))) { paintIsMyShitUp(); paintBlameList(); }
   });
-  const everyDamnMinute = () => paintImpendingDoom();
+  const everyDamnMinute = () => { paintImpendingDoom(); paintProofOfWork(); };
   setInterval(() => { if (!document.hidden) everyDamnMinute(); }, 30e3);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) everyDamnMinute(); });
 

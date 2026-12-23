@@ -608,6 +608,7 @@
       openIssues: o.filter((x) => !x.pr).length,
       last: ev.length ? { text: ev[0].text, t: ev[0].t } : null,
       pushes24h: ev.filter((x) => x.push && x.t > dayAgo).length,
+      push: ((p) => (p ? { repo: p.main, what: p.sub, t: p.t, url: p.href } : null))(ev.find((x) => x.push)),
     };
     const sig = JSON.stringify(data);
     if (sig !== G.rsig) { G.rsig = sig; NT.report("github", data); }
